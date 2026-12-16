@@ -17,10 +17,13 @@ it('initializes and pools real stdio servers independently for the primary and a
   const fixture = createFixtureWorkspace('lsp-stdio')
   const ctx = new Context()
   try {
-    await ctx.plugin(LocalFileSystem, { cwd: fixture.workspace })
-    await ctx.plugin(LocalSubprocess)
-    await ctx.plugin(Lsp)
-    await ctx.plugin(MultiRootScope)
+    // cordis 4.2：手动 new 到 root（fiber 挂载对 root 不可见）；diffBasisMaxBytes 在
+    // loader 路径由 schema 默认填充。wrap 型行（Routing / LspStdio）保留 fiber 挂载，
+    // 其 inject 里的依赖从 root 注册表解析。
+    new LocalFileSystem(ctx, { cwd: fixture.workspace, diffBasisMaxBytes: 10_485_760 })
+    new LocalSubprocess(ctx)
+    new Lsp(ctx)
+    new MultiRootScope(ctx)
     await mountCompat(ctx)
     await ctx.plugin(Routing)
     await ctx.plugin(LspStdio, { servers: { fixture: { command: process.execPath, args: [join(REPO_ROOT, 'test/support/lsp-server.mjs')], extensionToLanguage: { '.ts': 'typescript' } } } })

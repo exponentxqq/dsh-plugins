@@ -1,5 +1,5 @@
 import { f as resolveRootRef, i as canonicalRoot, l as isCanonicallyUnder, o as entryRootRef, r as availableRoots, t as RootValidationError } from "./roots-DHi9mAKI.js";
-import { symbols } from "@deepseek-ai/cordis";
+import { Context, symbols } from "@deepseek-ai/cordis";
 import { isAbsolute, resolve } from "node:path";
 import { canonicalPath } from "@deepseek-ai/dsh-sandbox";
 import { z } from "zod";
@@ -296,7 +296,7 @@ async function browseRoot(ctx, primaryRoot, request, signal) {
 	if (isAbsolute(path) || /^[a-z][a-z\d+.-]*:/iu.test(path) || path.includes("\0")) throw new RootValidationError("invalid-ref", "a root-relative path is required");
 	const absolute = canonicalPath(resolve(root.path, path));
 	if (!isCanonicallyUnder(absolute, root.path)) throw new RootValidationError("invalid-ref", "the path is outside the selected root");
-	const files = ctx.root.get("workspaceFiles");
+	const files = ctx[Context.root].get("workspaceFiles");
 	if (files === void 0) throw new Error("workspace-files is not composed");
 	const scope = {
 		sessionId: request.sessionId,
@@ -329,6 +329,35 @@ async function browseRoot(ctx, primaryRoot, request, signal) {
 }
 //#endregion
 //#region src/command.ts
+/**
+* The user-facing surface: the `/workspace-folders` command and the panel's
+* RPC channel.
+*
+* They share one module because they are one thing — the operator-facing edge
+* over `ctx.multiRootRegistry`. The command serves the text surfaces (the
+* composer, headless diagnostics) and the channel serves the browser panel;
+* both resolve the same canonical workspace root, call the same registry, and
+* report the same `RootValidationCode` values.
+*
+* Both are also the two places a READ happens, so both go through the same
+* revalidation entry point: `registry.refresh()` re-stats every registered
+* directory, re-resolves it against the directory it was granted for, and
+* republishes the scope BEFORE the list is rendered. Listing is therefore
+* enough to notice that a directory disappeared (and enough to bring a
+* restored one back) — which is what the panel's "Retry" button and the
+* command's `list` both promise.
+*
+* Both halves are SOFT: the command registers only where a command registry is
+* composed, and the channel only where a host Connection and web server exist
+* (web), so a headless profile mounts this row with zero effect on the
+* providers.
+*
+* The command's own text is English: a host-side command handler has no active
+* locale to consult (the browser owns locale state). The panel is bilingual.
+* That split is recorded in the M3 plan and the requirements as a known limit.
+*
+* @module dsh-plugin-multi-root-workspace/command
+*/
 /** Services this row needs before it may activate. */
 const inject = [
 	"commands",
@@ -430,7 +459,7 @@ function apply(ctx) {
 		handler: async (invocation) => await runCommand(ctx, invocation)
 	});
 	ctx.inject(["connection", "webServer"], (connectionCtx) => {
-		const connection = connectionCtx.root.get("connection");
+		const connection = connectionCtx[Context.root].get("connection");
 		if (connection === void 0) {
 			ctx.logger.warn("multi-root: connection resolved without the service; the panel channel is not mounted");
 			return;

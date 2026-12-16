@@ -23,12 +23,13 @@ import { MultiRootSandboxProvider } from '../src/sandbox.ts'
 import { MultiRootScopeService } from '../src/scope.ts'
 import { mountCompat } from './support/compat.ts'
 import { confined } from './support/confine.ts'
+import { disposeRoot } from './support/manual-mount.ts'
 import { parseConfined } from './support/dialect-grants.ts'
 import { createFixtureWorkspace } from './support/temp-workspace.ts'
 import type { FixtureWorkspace } from './support/temp-workspace.ts'
 
 let fixture: FixtureWorkspace
-const fibers: Array<Awaited<ReturnType<Context['plugin']>>> = []
+const contexts: Context[] = []
 
 beforeEach(() => {
   fixture = createFixtureWorkspace('sandbox-multi')
@@ -36,7 +37,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-  while (fibers.length > 0) await fibers.pop()?.dispose()
+  while (contexts.length > 0) await disposeRoot(contexts.pop()!)
   vi.restoreAllMocks()
   fixture.dispose()
 })
@@ -61,16 +62,17 @@ interface Mounted {
 
 /** Mount either provider over the same fixture, with a forced dialect. */
 async function mount(plugin: unknown, mode: SandboxPolicy['mode'], internals: SandboxInternals): Promise<Mounted> {
+  // cordis 4.2：手动 new 到 root（fiber 挂载对 root 不可见）；sandbox 的空 runner
+  // 默认在 loader 路径由 schema 填充，手动 new 须显式传
   const ctx = new Context()
-  fibers.push(
-    await ctx.plugin(SessionProjectionRegistry),
-    await ctx.plugin(SandboxPolicyService, { mode, workspaceRoot: fixture.workspace }),
-  )
+  contexts.push(ctx)
+  new SessionProjectionRegistry(ctx)
+  new SandboxPolicyService(ctx, { mode, workspaceRoot: fixture.workspace })
   if (plugin === MultiRootSandboxProvider) {
-    fibers.push(await ctx.plugin(MultiRootScopeService))
+    new MultiRootScopeService(ctx)
     await mountCompat(ctx)
   }
-  fibers.push(await ctx.plugin(plugin as never, {}))
+  new (plugin as new (ctx: Context, config: { runnerCommand: string[]; runnerFailureSignatures: string[]; probeTimeoutMs: number }) => LocalSandboxProvider)(ctx, { runnerCommand: [], runnerFailureSignatures: [], probeTimeoutMs: 5_000 })
   const provider = ctx.sandbox as LocalSandboxProvider
   provider.internals = { ...internals }
   return { ctx, provider }

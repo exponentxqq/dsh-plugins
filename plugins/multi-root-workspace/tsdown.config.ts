@@ -79,7 +79,21 @@ const hostConfig: UserConfig = {
   dts: false,
   clean: false,
   deps: {
-    neverBundle: (specifier: string) => productionPackages.has(packageName(specifier)),
+    // 例外：`@deepseek-ai/dsh-file-reference-local` 的 `src/search.ts` 子路径
+    // 内联为异步 chunk。0.3.0 起该包的包根只导出 `LocalFileReferenceService`
+    // 服务（Service 身份必须由宿主独占，照旧 external），而 `WorkspaceFileSearch`
+    // 检索器收进 src 子模块——node 运行时不能对 node_modules 下的 .ts 做类型
+    // 剥离，动态 import 子路径会直接失败；官方宿主包（dsh-api-workspace-files）
+    // 的做法同样是构建期内联该检索器。内联的 chunk 随产物自包含：它在
+    // `@deepseek-ai/dsh-file-reference/grammar`（required peer）缺席时加载
+    // 失败，按探针的 broken 路径降级，不影响主根能力。
+    neverBundle: (specifier: string) => (
+      // 该子路径的两层放行见 alwaysBundle 处的注释；neverBundle 特例负责
+      // rolldown 原生 external 层（tsdown 把本回调直接作为 input.external）。
+      specifier !== '@deepseek-ai/dsh-file-reference-local/src/search.ts'
+      && productionPackages.has(packageName(specifier))
+    ),
+    alwaysBundle: (specifier: string) => specifier === '@deepseek-ai/dsh-file-reference-local/src/search.ts',
   },
 }
 

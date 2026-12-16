@@ -15,7 +15,8 @@ const signal = () => new AbortController().signal
 beforeEach(async () => {
   fixture = createFixtureWorkspace('panel-files')
   stack = await mountRegistryStack(join(fixture.base, 'store'))
-  await stack.ctx.plugin(LocalFileSystem, { cwd: fixture.workspace })
+  // cordis 4.2：手动 new 到 root；diffBasisMaxBytes 在 loader 路径由 schema 默认填充
+  new LocalFileSystem(stack.ctx, { cwd: fixture.workspace, diffBasisMaxBytes: 10_485_760 })
   new WorkspaceFiles(stack.ctx, { maxBytes: 1024, maxFileBytes: 1024, maxLines: 5000, maxEntries: 2 })
   await stack.registry.add(fixture.workspace, { path: fixture.outside })
   const root = (await stack.registry.refresh(fixture.workspace))[0]!

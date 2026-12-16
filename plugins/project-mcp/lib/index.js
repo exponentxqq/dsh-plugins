@@ -7362,7 +7362,7 @@ var require_dist = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/@deepseek-ai+cosmokit@1.9.0/node_modules/@deepseek-ai/cosmokit/lib/index.js
+// ../../node_modules/.pnpm/@deepseek-ai+cosmokit@1.10.1/node_modules/@deepseek-ai/cosmokit/lib/index.js
 function isNullable(value) {
   return value === null || value === void 0;
 }
@@ -7525,7 +7525,7 @@ var Time;
   Time2.template = template;
 })(Time || (Time = {}));
 
-// ../../node_modules/.pnpm/@deepseek-ai+cordis@4.1.0_@deepseek-ai+cordis-plugin-include@1.1.0_@deepseek-ai+cordis-plugin-loader@1.1.0/node_modules/@deepseek-ai/cordis/lib/index.js
+// ../../node_modules/.pnpm/@deepseek-ai+cordis@4.2.0_@deepseek-ai+cordis-plugin-include@1.2.1_@deepseek-ai+cordis-plugin-loader@1.2.1/node_modules/@deepseek-ai/cordis/lib/index.js
 var DisposableList = class {
   sn = 0;
   map = /* @__PURE__ */ new Map();
@@ -7561,20 +7561,22 @@ var symbols = {
   caller: Symbol.for("cordis.caller"),
   receiver: Symbol.for("cordis.receiver"),
   original: Symbol.for("cordis.original"),
-  metadata: Symbol.for("cordis.metadata"),
+  decorator: Symbol.for("cordis.decorator"),
   initHooks: Symbol.for("cordis.initHooks"),
   checkProto: Symbol.for("cordis.checkProto"),
+  root: Symbol.for("cordis.root"),
   effect: Symbol.for("cordis.effect"),
   filter: Symbol.for("cordis.filter"),
   isolate: Symbol.for("cordis.isolate"),
   intercept: Symbol.for("cordis.intercept"),
   init: Symbol.for("cordis.init"),
   check: Symbol.for("cordis.check"),
-  config: Symbol.for("cordis.config"),
   invoke: Symbol.for("cordis.invoke"),
+  metadata: Symbol.for("cordis.metadata"),
   extend: Symbol.for("cordis.extend"),
   tracker: Symbol.for("cordis.tracker"),
-  resolveConfig: Symbol.for("cordis.resolveConfig")
+  mergeIntercept: Symbol.for("cordis.mergeIntercept"),
+  resolveIntercept: Symbol.for("cordis.resolveIntercept")
 };
 var GeneratorFunction = function* () {
 }.constructor;
@@ -7732,7 +7734,8 @@ function buildOuterStack(offset = 0) {
   return () => outerError.stack.split("\n").slice(3 + offset);
 }
 var kValidationError = Symbol.for("ValidationError");
-var ValidationError = class extends TypeError {
+var ValidationError = class ValidationError2 extends TypeError {
+  issues;
   name = "ValidationError";
   /**
   * Build the aggregated message from schema issues.
@@ -7742,9 +7745,37 @@ var ValidationError = class extends TypeError {
   constructor(issues) {
     super(`invalid config:
 ` + issues.map((issue) => {
-      if (issue.path) return `  - ${issue.message} (at ${issue.path.join(".")})`;
+      if (issue.path?.length) return `  - ${issue.message} (at ${ValidationError2.formatPath(issue.path)})`;
       else return `  - ${issue.message}`;
     }).join("\n"));
+    this.issues = issues;
+  }
+  /**
+  * Test whether a value is a config `ValidationError`, including one from another copy of Cordis.
+  *
+  * @param error — the value to test.
+  * @returns `true` if `error` carries the global validation-error brand.
+  */
+  static is(error) {
+    return !!error?.[kValidationError];
+  }
+  /**
+  * Convert an issue path to plain property keys.
+  *
+  * @param path — the standard-schema issue path; segments may be `{ key }` objects.
+  * @returns the property keys, or an empty array when the issue has no path.
+  */
+  static normalizePath(path4 = []) {
+    return path4.map((segment) => typeof segment === "object" ? segment.key : segment);
+  }
+  /**
+  * Format an issue path as a dotted string.
+  *
+  * @param path — the standard-schema issue path.
+  * @returns the keys joined with `.`.
+  */
+  static formatPath(path4) {
+    return ValidationError2.normalizePath(path4).map(String).join(".");
   }
 };
 Object.defineProperty(ValidationError.prototype, kValidationError, { value: true });
@@ -7842,14 +7873,6 @@ var Fiber = class {
     if (runtime) {
       this.uid = parent.registry.counter;
       this.ctx = this.context = parent.extend({ fiber: this });
-      const injectEntries = Object.entries(this.inject);
-      if (injectEntries.length) {
-        this.ctx[Context.intercept] = Object.create(parent[Context.intercept]);
-        for (const [name2, config2] of injectEntries) {
-          if (isNullable(config2)) continue;
-          this.ctx[Context.intercept][name2] = config2;
-        }
-      }
       this._runner = {
         epoch: INACTIVE,
         getOuterStack,
@@ -7879,6 +7902,8 @@ var Fiber = class {
             return 5;
           });
           while (this.inertia) await this.inertia;
+          this._updateState(() => {
+          });
         };
       }, "ctx.plugin()");
       try {
@@ -8282,6 +8307,11 @@ var Fiber = class {
 function isBailed(value) {
   return value !== null && value !== false && value !== void 0;
 }
+function aggregate(name2, errors) {
+  if (!errors.length) return;
+  const label = typeof name2 === "symbol" ? String(name2) : `"${name2}"`;
+  throw new AggregateError(errors, `one or more listeners of event ${label} failed`);
+}
 var EventsService = class {
   ctx;
   _hooks = /* @__PURE__ */ Object.create(null);
@@ -8295,7 +8325,16 @@ var EventsService = class {
       if (name2 === "internal/update" && !options.global) {
         const hooks = this.fiber._hooks["internal/update"] ??= new DisposableList();
         const method = options.prepend ? "unshift" : "push";
-        return this.fiber.effect(() => hooks[method](listener), 'ctx.on("internal/update")');
+        return this.fiber.effect(() => {
+          let removed = false;
+          const dispose = hooks[method](function(config, next) {
+            return removed ? next() : listener.call(this, config, next);
+          });
+          return () => {
+            removed = true;
+            return dispose();
+          };
+        }, 'ctx.on("internal/update")');
       }
     });
     this.on("internal/update", function(config, next) {
@@ -8318,18 +8357,32 @@ var EventsService = class {
     const name2 = args.shift();
     if ((typeof name2 !== "string" || !name2.startsWith("internal/")) && this._hooks["internal/dispatch"]?.length) this.emit("internal/dispatch", type, name2, args, thisArg);
     const filter = thisArg?.[Context.filter];
-    return [thisArg, (this._hooks[name2] || []).filter((hook) => hook.global || !filter || filter.call(thisArg, hook.ctx)).map((hook) => hook.callback)];
+    return [
+      thisArg,
+      (this._hooks[name2] || []).filter((hook) => hook.global || !filter || filter.call(thisArg, hook.ctx)),
+      name2
+    ];
   }
   /**
   * Resolve bound callbacks using the event's context filter.
+  *
+  * DSH retains callback enumeration so a caller can contain each observer
+  * failure separately. A callback whose listener was unregistered before it
+  * is called does not run; in `waterfall` mode it calls `next` instead.
+  *
   * @param type Dispatch mode reported to observers.
   * @param args Dispatch arguments, consumed through the event name.
   * @returns Matching callbacks bound to the dispatch receiver.
-  * DSH retains callback enumeration for per-listener error containment.
   */
   dispatch(type, args) {
-    const [thisArg, callbacks] = this._resolve(type, args);
-    return callbacks.map((callback) => callback.bind(thisArg));
+    const [thisArg, hooks] = this._resolve(type, args);
+    return hooks.map((hook) => (...args2) => {
+      if (hook.removed) {
+        if (type === "waterfall") return args2.at(-1)();
+        return;
+      }
+      return Reflect.apply(hook.callback, thisArg, args2);
+    });
   }
   /**
   * Run listeners concurrently and wait for all of them.
@@ -8338,18 +8391,33 @@ var EventsService = class {
   * @returns a promise resolving once every listener has settled.
   */
   async parallel(...args) {
-    const [thisArg, callbacks] = this._resolve("parallel", args);
-    const errors = (await Promise.allSettled(callbacks.map(async (callback) => Reflect.apply(callback, thisArg, args)))).filter((result) => result.status === "rejected");
-    if (errors.length) throw new AggregateError(errors.map((error) => error.reason));
+    const [thisArg, hooks, name2] = this._resolve("parallel", args);
+    aggregate(name2, (await Promise.allSettled(hooks.map(async (hook) => {
+      if (!hook.removed) return Reflect.apply(hook.callback, thisArg, args);
+    }))).filter((result) => result.status === "rejected").map((error) => error.reason));
   }
   /**
   * Run listeners synchronously without waiting for returned promises.
   *
+  * Every listener runs: a synchronous throw is collected and rethrown as one
+  * {@link AggregateError} after the remaining listeners, while a rejected
+  * promise returned by a listener is logged through that listener's logger.
+  *
   * @param args — optional `this`, the event name, then listener arguments.
   */
   emit(...args) {
-    const [thisArg, callbacks] = this._resolve("emit", args);
-    for (const callback of callbacks) Reflect.apply(callback, thisArg, args);
+    const [thisArg, hooks, name2] = this._resolve("emit", args);
+    const errors = [];
+    for (const hook of hooks) {
+      if (hook.removed) continue;
+      try {
+        const result = Reflect.apply(hook.callback, thisArg, args);
+        if (isObject(result)) Promise.resolve(result).catch((error) => hook.ctx.logger.error(error));
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    aggregate(name2, errors);
   }
   /**
   * Run listeners in order, awaiting each, until one returns a bail value.
@@ -8358,9 +8426,10 @@ var EventsService = class {
   * @returns the first bail value (see {@link isBailed}), if any.
   */
   async serial(...args) {
-    const [thisArg, callbacks] = this._resolve("serial", args);
-    for (const callback of callbacks) {
-      const result = await Reflect.apply(callback, thisArg, args);
+    const [thisArg, hooks] = this._resolve("serial", args);
+    for (const hook of hooks) {
+      if (hook.removed) continue;
+      const result = await Reflect.apply(hook.callback, thisArg, args);
       if (isBailed(result)) return result;
     }
   }
@@ -8371,9 +8440,10 @@ var EventsService = class {
   * @returns the first bail value (see {@link isBailed}), if any.
   */
   bail(...args) {
-    const [thisArg, callbacks] = this._resolve("bail", args);
-    for (const callback of callbacks) {
-      const result = Reflect.apply(callback, thisArg, args);
+    const [thisArg, hooks] = this._resolve("bail", args);
+    for (const hook of hooks) {
+      if (hook.removed) continue;
+      const result = Reflect.apply(hook.callback, thisArg, args);
       if (isBailed(result)) return result;
     }
   }
@@ -8388,36 +8458,41 @@ var EventsService = class {
   * @returns the outermost listener's return value.
   */
   waterfall(...args) {
-    const [thisArg, callbacks] = this._resolve("waterfall", args);
+    const [thisArg, hooks] = this._resolve("waterfall", args);
     const inner = args.pop();
+    let index = 0;
     const dispatch = () => {
-      const callback = callbacks.shift();
-      if (!callback) return inner();
+      while (hooks[index]?.removed) index++;
+      const hook = hooks[index++];
+      if (!hook) return inner();
       let called = false;
       const next = () => {
         if (called) throw new Error("next() called multiple times");
         called = true;
         return dispatch();
       };
-      return Reflect.apply(callback, thisArg, [...args, next]);
+      return Reflect.apply(hook.callback, thisArg, [...args, next]);
     };
     return dispatch();
   }
   register(label, name2, callback, options) {
     const method = options.prepend ? "unshift" : "push";
     return this.ctx.fiber.effect(() => {
-      (this._hooks[name2] ??= [])[method]({
+      const hooks = this._hooks[name2] ??= [];
+      const hook = {
         ctx: this.ctx,
         callback,
         ...options
-      });
-      return () => this.unregister(name2, callback);
+      };
+      hooks[method](hook);
+      return () => this.unregister(name2, hook);
     }, label);
   }
-  unregister(name2, callback) {
+  unregister(name2, hook) {
+    hook.removed = true;
     const hooks = this._hooks[name2];
     if (!hooks) return;
-    const index = hooks.findIndex((hook) => hook.callback === callback);
+    const index = hooks.indexOf(hook);
     if (index >= 0) {
       hooks.splice(index, 1);
       if (!hooks.length) delete this._hooks[name2];
@@ -8458,6 +8533,396 @@ var EventsService = class {
       return listener.apply(this, args);
     }, options);
     return dispose;
+  }
+};
+function enhanceAccessError(placeholder) {
+  const error = new Error(placeholder.message);
+  const lines = error.stack.split("\n");
+  lines.splice(0, 3, `Error: ${error.message}`);
+  error.stack = lines.join("\n");
+  return error;
+}
+function createAccessError(message) {
+  const error = Object.create(Error.prototype);
+  error.message = message;
+  return error;
+}
+var RESERVED_WORDS = ["prototype", "then"];
+function isSpecialProperty(prop) {
+  return typeof prop === "symbol" || RESERVED_WORDS.includes(prop) || parseInt(prop).toString() === prop || prop.startsWith("_");
+}
+function locate(ctx, name2) {
+  const key = ctx[symbols.isolate][name2];
+  let table = ctx[symbols.isolate];
+  let fiber = ctx.fiber;
+  while (true) {
+    let impl;
+    for (const provision of fiber.provisions) if (provision.name === name2 && provision.ctx[symbols.isolate][name2] === key) impl = provision;
+    if (impl) return { impl };
+    while (table !== fiber.ctx[symbols.isolate]) {
+      if (!table || Object.hasOwn(table, name2)) return;
+      table = Object.getPrototypeOf(table);
+    }
+    impl = fiber.committed?.[name2];
+    if (impl || name2 in fiber.inject) return {
+      fiber,
+      impl
+    };
+    if (!fiber.runtime) return;
+    fiber = fiber.parent.fiber;
+  }
+}
+var ReflectService = class {
+  ctx;
+  /** Proxy traps implementing service resolution for every context object. */
+  static handler = {
+    get: (target, prop, ctx) => {
+      if (isSpecialProperty(prop)) return Reflect.get(target, prop, ctx);
+      if (Reflect.has(target, prop)) return getTraceable(ctx, Reflect.get(target, prop, ctx));
+      const error = createAccessError(`cannot get property "${prop}" without inject`);
+      try {
+        const def = target.reflect.props[prop];
+        if (def?.type === "accessor") return def.get.call(ctx, ctx[symbols.receiver], error);
+        const defSite = ctx[symbols.shadow] ?? ctx;
+        if (!defSite.fiber.runtime) return ctx.reflect.get(prop, false);
+        return ctx.events.waterfall("internal/get", ctx, prop, error, () => {
+          const result = locate(defSite, prop);
+          if (!result) throw error;
+          if (result.impl) return getTraceable(ctx, result.impl.value);
+          error.message = `cannot get required service "${prop}" in inactive context`;
+          throw error;
+        });
+      } catch (e) {
+        throw e === error ? enhanceAccessError(e) : e;
+      }
+    },
+    set: (target, prop, value, ctx) => {
+      if (isSpecialProperty(prop)) return Reflect.set(target, prop, value, ctx);
+      const error = createAccessError(`cannot set property "${prop}" without provide`);
+      const def = target.reflect.props[prop];
+      if (!def) {
+        if (!ctx.fiber.runtime) return Reflect.set(target, prop, value, ctx);
+        throw enhanceAccessError(error);
+      }
+      try {
+        if (def.type === "accessor") {
+          if (!def.set) return false;
+          return def.set.call(ctx, value, ctx[symbols.receiver], error);
+        }
+        return ctx.events.waterfall("internal/set", ctx, prop, value, error, () => {
+          return ctx.reflect.set(prop, value, error);
+        });
+      } catch (e) {
+        throw e === error ? enhanceAccessError(e) : e;
+      }
+    },
+    has: (target, prop) => {
+      if (isSpecialProperty(prop)) return Reflect.has(target, prop);
+      if (Reflect.has(target, prop)) return true;
+      return !!target.reflect.props[prop];
+    }
+  };
+  /** Service implementations, keyed by isolation label. */
+  store = /* @__PURE__ */ Object.create(null);
+  /** Declared context properties (services and accessors), by name. */
+  props = /* @__PURE__ */ Object.create(null);
+  _implCounter = 0;
+  constructor(ctx) {
+    this.ctx = ctx;
+    defineProperty(this, symbols.tracker, {
+      property: "ctx",
+      noShadow: true
+    });
+    this.mixin("reflect", [
+      "get",
+      "set",
+      "provide",
+      "accessor",
+      "mixin"
+    ]);
+    this.mixin("fiber", ["runtime", "effect"]);
+    this.mixin("registry", ["inject", "plugin"]);
+    this.mixin("events", [
+      "on",
+      "once",
+      "parallel",
+      "emit",
+      "serial",
+      "bail",
+      "waterfall"
+    ]);
+  }
+  /**
+  * Read a service from the store without the inject requirement.
+  *
+  * @param name — the service name.
+  * @param strict — when `true`, only return implementations whose providing
+  * fiber is currently active.
+  * @returns the service value, or `undefined` when not (yet) provided.
+  */
+  get(name2, strict = true) {
+    return getTraceable(this.ctx, this._getImpl(name2, strict)?.value);
+  }
+  _getImpl(name2, strict = true) {
+    const key = this.ctx[symbols.isolate][name2];
+    const impl = key && this.store[key];
+    if (!impl) return;
+    if (strict && impl.ctx.fiber.state !== 2) return;
+    return impl;
+  }
+  /**
+  * Overwrite a provided service's value.
+  *
+  * @param name — the service name.
+  * @param value — the new service value.
+  * @param error — the context proxy's stack-less access-failure placeholder; unused.
+  * @returns `true` on success.
+  * @throws when `name` was never provided, or was provided by another fiber.
+  */
+  set(name2, value, error) {
+    const key = this.ctx[symbols.isolate][name2];
+    const impl = this.store[key];
+    if (!impl) throw new Error(`cannot set property "${name2}" without provide`);
+    if (impl.ctx.fiber !== this.ctx.fiber) throw new Error(`cannot set property "${name2}" in multiple fibers`);
+    impl.value = value;
+    return true;
+  }
+  /**
+  * Register a service implementation owned by the current fiber.
+  *
+  * See the `ctx.provide()` overload above for the full contract.
+  *
+  * @param name — the service name.
+  * @param value — the service value.
+  * @param check — optional availability predicate for dependents.
+  * @returns a disposer that unregisters the service.
+  */
+  provide(name2, value, check) {
+    return this.ctx.fiber.effect(() => {
+      if (!this.props[name2]) this.props[name2] ??= { type: "service" };
+      else if (this.props[name2].type !== "service") throw new Error(`property "${name2}" is already declared as ${this.props[name2].type}`);
+      this.props[name2] = { type: "service" };
+      this.ctx[symbols.root][symbols.isolate][name2] ??= Symbol(name2);
+      const key = this.ctx[symbols.isolate][name2];
+      const impl = {
+        uid: ++this._implCounter,
+        name: name2,
+        value,
+        ctx: this.ctx,
+        check,
+        isolate: key,
+        dependents: /* @__PURE__ */ new Set()
+      };
+      if (this.store[key]) throw new Error(`service "${name2}" has been registered at <${this.store[key].ctx.fiber.name}>`);
+      this.store[key] = impl;
+      this.ctx.fiber.provisions.add(impl);
+      if (this.ctx.fiber.state === 2) this.notify([name2]);
+      return async () => {
+        if (this.store[impl.isolate] === impl) delete this.store[impl.isolate];
+        this.ctx.isolate(name2, impl.isolate).reflect.notify([name2]);
+        await new Promise((resolve) => {
+          impl.release = resolve;
+          if (!impl.dependents.size) resolve();
+        });
+        impl.release = void 0;
+        this.ctx.fiber.provisions.delete(impl);
+      };
+    }, `ctx.provide(${JSON.stringify(name2)})`);
+  }
+  /**
+  * Re-evaluate every fiber that requires one of the given services.
+  *
+  * @param names — the service names that changed.
+  * @param filter — restricts notification to matching isolation scopes.
+  */
+  notify(names, filter = (ctx, name2) => ctx[symbols.isolate][name2] === this.ctx[symbols.isolate][name2]) {
+    for (const runtime of this.ctx.registry.values()) for (const fiber of runtime.fibers) {
+      let hasUpdate = false;
+      for (const name2 of names) {
+        if (!(name2 in fiber.inject)) continue;
+        if (!filter(fiber.ctx, name2)) continue;
+        hasUpdate = true;
+        fiber._checkImpl(name2);
+      }
+      if (!hasUpdate) continue;
+      fiber._refresh();
+    }
+    for (const name2 of names) {
+      const self = Object.create(this.ctx);
+      self[symbols.filter] = (target) => filter(target, name2);
+      this.ctx.events.emit(self, "internal/service", name2, this._getImpl(name2, false)?.value);
+    }
+  }
+  /**
+  * Define a computed context property backed by get/set hooks.
+  *
+  * @param name — the context property name.
+  * @param options — the `get` hook and optional `set` hook.
+  * @returns a disposer that removes the accessor.
+  */
+  accessor(name2, options) {
+    return this.ctx.fiber.effect(() => {
+      if (name2 in this.props) throw new Error(`property "${name2}" is already declared as ${this.props[name2].type}`);
+      this.props[name2] = {
+        type: "accessor",
+        ...options
+      };
+      return () => delete this.props[name2];
+    }, `ctx.accessor(${JSON.stringify(name2)})`);
+  }
+  /**
+  * Expose selected members of a service directly on `ctx`.
+  *
+  * See the `ctx.mixin()` overload above for the full contract.
+  *
+  * @param source — a context property name or a source object.
+  * @param mixins — keys to forward, or a source-key → ctx-key map.
+  * @returns a disposer that removes all created accessors.
+  */
+  mixin(source, mixins) {
+    const self = this;
+    return this.ctx.fiber.effect(function* () {
+      const entries = Array.isArray(mixins) ? mixins.map((key) => [key, key]) : Object.entries(mixins);
+      const getTarget = (ctx, error) => {
+        return ctx[source];
+      };
+      for (const [key, value] of entries) yield self.accessor(value, {
+        get(receiver, error) {
+          const service = getTarget(this, error);
+          if (isNullable(service)) return service;
+          const mixin = receiver ? withProps(receiver, service) : service;
+          const value2 = Reflect.get(service, key, mixin);
+          if (typeof value2 !== "function") return value2;
+          return value2.bind(mixin ?? service);
+        },
+        set(value2, receiver, error) {
+          const service = getTarget(this, error);
+          const mixin = receiver ? withProps(receiver, service) : service;
+          return Reflect.set(service, key, value2, mixin);
+        }
+      });
+    }, `ctx.mixin(${JSON.stringify(source)})`);
+  }
+  /**
+  * Attach this context's tracing wrapper to a value.
+  *
+  * @param value — the value to wrap.
+  * @returns the traceable wrapper (or the value itself when not applicable).
+  */
+  trace(value) {
+    return getTraceable(this.ctx, value);
+  }
+  /**
+  * Wrap a callback so calls trace `this` and arguments to this context.
+  *
+  * @param callback — the function to wrap.
+  * @returns a proxy delegating to `callback` with traced values.
+  */
+  bind(callback) {
+    return new Proxy(callback, {
+      apply: (target, thisArg, args) => {
+        return Reflect.apply(target, this.trace(thisArg), args.map((arg) => this.trace(arg)));
+      },
+      construct: (target, args, newTarget) => {
+        return Reflect.construct(target, args.map((arg) => this.trace(arg)), newTarget);
+      }
+    });
+  }
+};
+var Service = class Service2 {
+  ctx;
+  /** Symbol key of an instance method run after construction (class plugins). */
+  static init = symbols.init;
+  /** Symbol key of the availability predicate passed to `ctx.provide()`. */
+  static check = symbols.check;
+  /** Symbol key of the call body making a service callable (e.g. `ctx.logger()`). */
+  static invoke = symbols.invoke;
+  /** Symbol key of the phantom intercept-metadata type parameter. */
+  static metadata = symbols.metadata;
+  /** Symbol key of the helper deriving an extended service instance. */
+  static extend = symbols.extend;
+  /** Symbol key of the tracker metadata used for context tracing. */
+  static tracker = symbols.tracker;
+  /** Symbol key of the intercept-metadata merge hook below. */
+  static mergeIntercept = symbols.mergeIntercept;
+  /** Symbol key of the intercept-metadata resolution helper below. */
+  static resolveIntercept = symbols.resolveIntercept;
+  /** The service name this instance is registered under. */
+  name;
+  /**
+  * Register this instance as `name` in the current context.
+  *
+  * Calls `ctx.reflect.provide(name, this, this[Service.check])`, so the
+  * service is unregistered automatically when the owning fiber unloads.
+  * Services with a `[Service.invoke]` body return a callable instance.
+  *
+  * @param ctx — the context to register in (stored as `this.ctx`).
+  * @param name — the service name; defaults to the static `provide` field.
+  */
+  constructor(ctx, name2) {
+    this.ctx = ctx;
+    name2 ??= this.constructor["provide"];
+    let self = this;
+    const tracker = {
+      associate: name2,
+      property: "ctx"
+    };
+    if (self[symbols.invoke]) self = createCallable(name2, joinPrototype(Object.getPrototypeOf(this), Function.prototype), tracker);
+    self.ctx = ctx;
+    self.name = name2;
+    defineProperty(self, symbols.tracker, tracker);
+    self.ctx.reflect.provide(name2, self, this[symbols.check]);
+    return self;
+  }
+  [symbols.filter](ctx) {
+    return ctx[symbols.isolate][this.name] === this.ctx[symbols.isolate][this.name];
+  }
+  [symbols.extend](props) {
+    let self;
+    if (this[Service2.invoke]) self = createCallable(this.name, this, this[symbols.tracker]);
+    else self = Object.create(this);
+    return Object.assign(self, props);
+  }
+  /**
+  * Merge intercept metadata values, lowest precedence first.
+  *
+  * Override to customize merging; the default is a shallow `Object.assign`.
+  *
+  * @param values — the metadata values in increasing precedence.
+  * @returns the merged metadata.
+  */
+  [symbols.mergeIntercept](...values) {
+    return Object.assign({}, ...values);
+  }
+  /**
+  * Resolve the intercept metadata visible to the current caller.
+  *
+  * The metadata injected by the fiber that admits the access applies first,
+  * then intercepts added by ancestor contexts, closest to the root first.
+  * The values are combined with `[Service.mergeIntercept]`.
+  *
+  * @returns the merged metadata.
+  */
+  [symbols.resolveIntercept]() {
+    const values = [];
+    let intercept = this.ctx[Context.intercept];
+    while (this.name in intercept) {
+      if (Object.hasOwn(intercept, this.name)) values.unshift(intercept[this.name]);
+      intercept = Object.getPrototypeOf(intercept);
+    }
+    const value = locate(this[symbols.caller] ?? this.ctx, this.name)?.fiber?.inject[this.name];
+    if (!isNullable(value)) values.unshift(value);
+    return (this[symbols.mergeIntercept] ?? Service2.prototype[symbols.mergeIntercept]).apply(this, values);
+  }
+  static [Symbol.hasInstance](instance) {
+    if (!instance) return false;
+    let constructor = instance.constructor;
+    while (constructor) {
+      constructor = constructor.prototype?.constructor;
+      if (constructor === this) return true;
+      constructor &&= Object.getPrototypeOf(constructor);
+    }
+    return false;
   }
 };
 var defaultFormatters = {
@@ -8525,7 +8990,7 @@ var Logger = class {
     return (...args) => {
       if (args.length === 1 && args[0] instanceof Error) {
         if (args[0].cause) this[type](args[0].cause);
-        else if (isAggregateError(args[0])) {
+        else if (isAggregateError(args[0]) && args[0].errors.length) {
           args[0].errors.forEach((error) => this[type](error));
           return;
         }
@@ -8673,18 +9138,10 @@ var LoggerService = class LoggerService2 {
       return () => this.exporters.delete(id);
     }, "ctx.logger.exporter()");
   }
-  _resolveConfig() {
-    let intercept = this.ctx[symbols.intercept];
-    const configs = [];
-    while ("logger" in intercept) {
-      if (Object.hasOwn(intercept, "logger")) configs.unshift(intercept["logger"]);
-      intercept = Object.getPrototypeOf(intercept);
-    }
-    return Object.assign({}, ...configs);
-  }
   [symbols.invoke](name2) {
-    const config = this._resolveConfig();
-    const fiber = (this[symbols.caller] ?? this.ctx).fiber;
+    const caller = this[symbols.caller];
+    const config = Service.prototype[Service.resolveIntercept].call(this);
+    const fiber = (caller ?? this.ctx).fiber;
     name2 ??= config.name;
     name2 ??= hyphenate(fiber.name);
     return new Logger({
@@ -8704,282 +9161,6 @@ var LoggerService = class LoggerService2 {
     };
   }
 };
-function enhanceError(error) {
-  const lines = error.stack.split("\n");
-  lines.splice(0, 2, `Error: ${error.message}`);
-  error.stack = lines.join("\n");
-  return error;
-}
-var RESERVED_WORDS = ["prototype", "then"];
-function isSpecialProperty(prop) {
-  return typeof prop === "symbol" || RESERVED_WORDS.includes(prop) || parseInt(prop).toString() === prop || prop.startsWith("_");
-}
-var ReflectService = class {
-  ctx;
-  /** Proxy traps implementing service resolution for every context object. */
-  static handler = {
-    get: (target, prop, ctx) => {
-      if (isSpecialProperty(prop)) return Reflect.get(target, prop, ctx);
-      if (Reflect.has(target, prop)) return getTraceable(ctx, Reflect.get(target, prop, ctx));
-      const error = /* @__PURE__ */ new Error(`cannot get property "${prop}" without inject`);
-      try {
-        const def = target.reflect.props[prop];
-        if (def?.type === "accessor") return def.get.call(ctx, ctx[symbols.receiver], error);
-        const defSite = ctx[symbols.shadow] ?? ctx;
-        if (!defSite.fiber.runtime) return ctx.reflect.get(prop, false);
-        return ctx.events.waterfall("internal/get", ctx, prop, error, () => {
-          const key = defSite[symbols.isolate][prop];
-          let fiber = defSite.fiber;
-          while (true) {
-            let impl = fiber.committed?.[prop];
-            for (const provision of fiber.provisions) if (provision.name === prop && provision.ctx[symbols.isolate][prop] === key) impl = provision;
-            if (impl) return getTraceable(ctx, impl.value);
-            if (prop in fiber.inject) {
-              error.message = `cannot get required service "${prop}" in inactive context`;
-              throw error;
-            }
-            if (!fiber.runtime) throw error;
-            if (fiber.parent[symbols.isolate][prop] !== key) throw error;
-            fiber = fiber.parent.fiber;
-          }
-        });
-      } catch (e) {
-        throw e === error ? enhanceError(e) : e;
-      }
-    },
-    set: (target, prop, value, ctx) => {
-      if (isSpecialProperty(prop)) return Reflect.set(target, prop, value, ctx);
-      const error = /* @__PURE__ */ new Error(`cannot set property "${prop}" without provide`);
-      const def = target.reflect.props[prop];
-      if (!def) {
-        if (!ctx.fiber.runtime) return Reflect.set(target, prop, value, ctx);
-        throw enhanceError(error);
-      }
-      try {
-        if (def.type === "accessor") {
-          if (!def.set) return false;
-          return def.set.call(ctx, value, ctx[symbols.receiver], error);
-        }
-        return ctx.events.waterfall("internal/set", ctx, prop, value, error, () => {
-          return ctx.reflect.set(prop, value, error);
-        });
-      } catch (e) {
-        throw e === error ? enhanceError(e) : e;
-      }
-    },
-    has: (target, prop) => {
-      if (isSpecialProperty(prop)) return Reflect.has(target, prop);
-      if (Reflect.has(target, prop)) return true;
-      return !!target.reflect.props[prop];
-    }
-  };
-  /** Service implementations, keyed by isolation label. */
-  store = /* @__PURE__ */ Object.create(null);
-  /** Declared context properties (services and accessors), by name. */
-  props = /* @__PURE__ */ Object.create(null);
-  _implCounter = 0;
-  constructor(ctx) {
-    this.ctx = ctx;
-    defineProperty(this, symbols.tracker, {
-      property: "ctx",
-      noShadow: true
-    });
-    this.mixin("reflect", [
-      "get",
-      "set",
-      "provide",
-      "accessor",
-      "mixin"
-    ]);
-    this.mixin("fiber", ["runtime", "effect"]);
-    this.mixin("registry", ["inject", "plugin"]);
-    this.mixin("events", [
-      "on",
-      "once",
-      "parallel",
-      "emit",
-      "serial",
-      "bail",
-      "waterfall"
-    ]);
-  }
-  /**
-  * Read a service from the store without the inject requirement.
-  *
-  * @param name — the service name.
-  * @param strict — when `true`, only return implementations whose providing
-  * fiber is currently active.
-  * @returns the service value, or `undefined` when not (yet) provided.
-  */
-  get(name2, strict = true) {
-    return getTraceable(this.ctx, this._getImpl(name2, strict)?.value);
-  }
-  _getImpl(name2, strict = true) {
-    const key = this.ctx[symbols.isolate][name2];
-    const impl = key && this.store[key];
-    if (!impl) return;
-    if (strict && impl.ctx.fiber.state !== 2) return;
-    return impl;
-  }
-  /**
-  * Overwrite a provided service's value.
-  *
-  * @param name — the service name.
-  * @param value — the new service value.
-  * @param error — carrier for the caller stack in diagnostics.
-  * @returns `true` on success.
-  * @throws when `name` was never provided, or was provided by another fiber.
-  */
-  set(name2, value, error) {
-    const key = this.ctx[symbols.isolate][name2];
-    const impl = this.store[key];
-    if (!impl) throw new Error(`cannot set property "${name2}" without provide`);
-    if (impl.ctx.fiber !== this.ctx.fiber) throw new Error(`cannot set property "${name2}" in multiple fibers`);
-    impl.value = value;
-    return true;
-  }
-  /**
-  * Register a service implementation owned by the current fiber.
-  *
-  * See the `ctx.provide()` overload above for the full contract.
-  *
-  * @param name — the service name.
-  * @param value — the service value.
-  * @param check — optional availability predicate for dependents.
-  * @returns a disposer that unregisters the service.
-  */
-  provide(name2, value, check) {
-    return this.ctx.fiber.effect(() => {
-      if (!this.props[name2]) this.props[name2] ??= { type: "service" };
-      else if (this.props[name2].type !== "service") throw new Error(`property "${name2}" is already declared as ${this.props[name2].type}`);
-      this.props[name2] = { type: "service" };
-      this.ctx.root[symbols.isolate][name2] ??= Symbol(name2);
-      const key = this.ctx[symbols.isolate][name2];
-      const impl = {
-        uid: ++this._implCounter,
-        name: name2,
-        value,
-        ctx: this.ctx,
-        check,
-        isolate: key,
-        dependents: /* @__PURE__ */ new Set()
-      };
-      if (this.store[key]) throw new Error(`service "${name2}" has been registered at <${this.store[key].ctx.fiber.name}>`);
-      this.store[key] = impl;
-      this.ctx.fiber.provisions.add(impl);
-      if (this.ctx.fiber.state === 2) this.notify([name2]);
-      return async () => {
-        if (this.store[impl.isolate] === impl) delete this.store[impl.isolate];
-        this.ctx.isolate(name2, impl.isolate).reflect.notify([name2]);
-        await new Promise((resolve) => {
-          impl.release = resolve;
-          if (!impl.dependents.size) resolve();
-        });
-        impl.release = void 0;
-        this.ctx.fiber.provisions.delete(impl);
-      };
-    }, `ctx.provide(${JSON.stringify(name2)})`);
-  }
-  /**
-  * Re-evaluate every fiber that requires one of the given services.
-  *
-  * @param names — the service names that changed.
-  * @param filter — restricts notification to matching isolation scopes.
-  */
-  notify(names, filter = (ctx, name2) => ctx[symbols.isolate][name2] === this.ctx[symbols.isolate][name2]) {
-    for (const runtime of this.ctx.registry.values()) for (const fiber of runtime.fibers) {
-      let hasUpdate = false;
-      for (const name2 of names) {
-        if (!(name2 in fiber.inject)) continue;
-        if (!filter(fiber.ctx, name2)) continue;
-        hasUpdate = true;
-        fiber._checkImpl(name2);
-      }
-      if (!hasUpdate) continue;
-      fiber._refresh();
-    }
-    for (const name2 of names) {
-      const self = Object.create(this.ctx);
-      self[symbols.filter] = (target) => filter(target, name2);
-      this.ctx.events.emit(self, "internal/service", name2, this._getImpl(name2, false)?.value);
-    }
-  }
-  /**
-  * Define a computed context property backed by get/set hooks.
-  *
-  * @param name — the context property name.
-  * @param options — the `get` hook and optional `set` hook.
-  * @returns a disposer that removes the accessor.
-  */
-  accessor(name2, options) {
-    return this.ctx.fiber.effect(() => {
-      if (name2 in this.props) throw new Error(`property "${name2}" is already declared as ${this.props[name2].type}`);
-      this.props[name2] = {
-        type: "accessor",
-        ...options
-      };
-      return () => delete this.props[name2];
-    }, `ctx.accessor(${JSON.stringify(name2)})`);
-  }
-  /**
-  * Expose selected members of a service directly on `ctx`.
-  *
-  * See the `ctx.mixin()` overload above for the full contract.
-  *
-  * @param source — a context property name or a source object.
-  * @param mixins — keys to forward, or a source-key → ctx-key map.
-  * @returns a disposer that removes all created accessors.
-  */
-  mixin(source, mixins) {
-    const self = this;
-    return this.ctx.fiber.effect(function* () {
-      const entries = Array.isArray(mixins) ? mixins.map((key) => [key, key]) : Object.entries(mixins);
-      const getTarget = (ctx, error) => {
-        return ctx[source];
-      };
-      for (const [key, value] of entries) yield self.accessor(value, {
-        get(receiver, error) {
-          const service = getTarget(this, error);
-          if (isNullable(service)) return service;
-          const mixin = receiver ? withProps(receiver, service) : service;
-          const value2 = Reflect.get(service, key, mixin);
-          if (typeof value2 !== "function") return value2;
-          return value2.bind(mixin ?? service);
-        },
-        set(value2, receiver, error) {
-          const service = getTarget(this, error);
-          const mixin = receiver ? withProps(receiver, service) : service;
-          return Reflect.set(service, key, value2, mixin);
-        }
-      });
-    }, `ctx.mixin(${JSON.stringify(source)})`);
-  }
-  /**
-  * Attach this context's tracing wrapper to a value.
-  *
-  * @param value — the value to wrap.
-  * @returns the traceable wrapper (or the value itself when not applicable).
-  */
-  trace(value) {
-    return getTraceable(this.ctx, value);
-  }
-  /**
-  * Wrap a callback so calls trace `this` and arguments to this context.
-  *
-  * @param callback — the function to wrap.
-  * @returns a proxy delegating to `callback` with traced values.
-  */
-  bind(callback) {
-    return new Proxy(callback, {
-      apply: (target, thisArg, args) => {
-        return Reflect.apply(target, this.trace(thisArg), args.map((arg) => this.trace(arg)));
-      },
-      construct: (target, args, newTarget) => {
-        return Reflect.construct(target, args.map((arg) => this.trace(arg)), newTarget);
-      }
-    });
-  }
-};
 function isApplicable(object) {
   return object && typeof object === "object" && typeof object.apply === "function";
 }
@@ -8992,7 +9173,7 @@ function Inject(name2, config) {
       }
       value.inject[name2] = config;
     } else if (decorator.kind === "method") {
-      const inject2 = (value[symbols.metadata] ??= {}).inject ??= /* @__PURE__ */ Object.create(null);
+      const inject2 = (value[symbols.decorator] ??= {}).inject ??= /* @__PURE__ */ Object.create(null);
       inject2[name2] = config;
       decorator.addInitializer(function() {
         const property = this[symbols.tracker]?.property;
@@ -9154,13 +9335,15 @@ var RegistryService = class {
   }
 };
 var Context = class Context2 {
+  /** Symbol key of the root context: `ctx[Context.root]` is the application's root context, shared by every child context. */
+  static root = symbols.root;
   /** Symbol key under which a disposer exposes its {@link EffectMeta} diagnostics tree. */
   static effect = symbols.effect;
   /** Symbol key for a context's listener filter, consulted on every event dispatch. */
   static filter = symbols.filter;
-  /** Symbol key of the isolation map (see the `Context[symbols.isolate]` property). */
+  /** Symbol key of the isolation map: `ctx[Context.isolate]` maps each service name to its scope label. */
   static isolate = symbols.isolate;
-  /** Symbol key of the intercept map (see the `Context[symbols.intercept]` property). */
+  /** Symbol key of the intercept map: `ctx[Context.intercept]` maps each service name to its intercept metadata. */
   static intercept = symbols.intercept;
   /**
   * Returns true for Cordis context proxies and context prototypes.
@@ -9183,7 +9366,7 @@ var Context = class Context2 {
     this[symbols.isolate] = /* @__PURE__ */ Object.create(null);
     this[symbols.intercept] = /* @__PURE__ */ Object.create(null);
     const self = new Proxy(this, ReflectService.handler);
-    this.root = self;
+    this[symbols.root] = self;
     this.baseUrl = void 0;
     this.fiber = new Fiber(self, {}, /* @__PURE__ */ Object.create(null), null, () => []);
     this.reflect = new ReflectService(self);
@@ -9219,6 +9402,9 @@ var Context = class Context2 {
   * resolve against the new label instead of the parent's, so a different
   * implementation can be provided without affecting the parent scope.
   * Passing the same `label` to two `isolate()` calls joins their scopes.
+  * The returned context and plugins started below it never fall back to the
+  * enclosing plugin's injected `name`, even when `label` equals the parent's
+  * label; until a provider in the new scope supplies `name`, reading it throws.
   *
   * @param name — the service name to isolate.
   * @param label — scope label to join; defaults to a fresh unique symbol.
@@ -9233,92 +9419,6 @@ var Context = class Context2 {
     const intercept = Object.create(this[symbols.intercept]);
     intercept[name2] = config;
     return this.extend({ [symbols.intercept]: intercept });
-  }
-};
-var Service = class Service2 {
-  ctx;
-  /** Symbol key of an instance method run after construction (class plugins). */
-  static init = symbols.init;
-  /** Symbol key of the availability predicate passed to `ctx.provide()`. */
-  static check = symbols.check;
-  /** Symbol key of the phantom intercept-config type parameter. */
-  static config = symbols.config;
-  /** Symbol key of the call body making a service callable (e.g. `ctx.logger()`). */
-  static invoke = symbols.invoke;
-  /** Symbol key of the helper deriving an extended service instance. */
-  static extend = symbols.extend;
-  /** Symbol key of the tracker metadata used for context tracing. */
-  static tracker = symbols.tracker;
-  /** Symbol key of the intercept-config resolution helper below. */
-  static resolveConfig = symbols.resolveConfig;
-  /** The service name this instance is registered under. */
-  name;
-  /**
-  * Register this instance as `name` in the current context.
-  *
-  * Calls `ctx.reflect.provide(name, this, this[Service.check])`, so the
-  * service is unregistered automatically when the owning fiber unloads.
-  * Services with a `[Service.invoke]` body return a callable instance.
-  *
-  * @param ctx — the context to register in (stored as `this.ctx`).
-  * @param name — the service name; defaults to the static `provide` field.
-  */
-  constructor(ctx, name2) {
-    this.ctx = ctx;
-    name2 ??= this.constructor["provide"];
-    let self = this;
-    const tracker = {
-      associate: name2,
-      property: "ctx"
-    };
-    if (self[symbols.invoke]) self = createCallable(name2, joinPrototype(Object.getPrototypeOf(this), Function.prototype), tracker);
-    self.ctx = ctx;
-    self.name = name2;
-    defineProperty(self, symbols.tracker, tracker);
-    self.ctx.reflect.provide(name2, self, this[symbols.check]);
-    return self;
-  }
-  [symbols.filter](ctx) {
-    return ctx[symbols.isolate][this.name] === this.ctx[symbols.isolate][this.name];
-  }
-  [symbols.extend](props) {
-    let self;
-    if (this[Service2.invoke]) self = createCallable(this.name, this, this[symbols.tracker]);
-    else self = Object.create(this);
-    return Object.assign(self, props);
-  }
-  /**
-  * Merge intercept config from ancestors with optional base and head values.
-  *
-  * Entries added closer to the root apply first; `base` is prepended and
-  * `head` appended. Uses `Config.merge` when the service declares one,
-  * otherwise a shallow `Object.assign`.
-  *
-  * @param base — lowest-precedence config merged before all intercepts.
-  * @param head — highest-precedence config merged after all intercepts.
-  * @returns the merged config.
-  */
-  [symbols.resolveConfig](base, head) {
-    let intercept = this.ctx[Context.intercept];
-    const configs = [];
-    while (this.name in intercept) {
-      if (Object.hasOwn(intercept, this.name)) configs.unshift(intercept[this.name]);
-      intercept = Object.getPrototypeOf(intercept);
-    }
-    if (base) configs.unshift(base);
-    if (head) configs.push(head);
-    if (this["Config"]?.merge) return this["Config"].merge(...configs);
-    else return Object.assign({}, ...configs);
-  }
-  static [Symbol.hasInstance](instance) {
-    if (!instance) return false;
-    let constructor = instance.constructor;
-    while (constructor) {
-      constructor = constructor.prototype?.constructor;
-      if (constructor === this) return true;
-      constructor &&= Object.getPrototypeOf(constructor);
-    }
-    return false;
   }
 };
 
@@ -10112,7 +10212,7 @@ function createServerLoader(ctx) {
     try {
       const packages = ctx.get("pluginPackages");
       if (packages === void 0) return void 0;
-      const parentBase = ctx.baseUrl ?? ctx.root?.baseUrl ?? import.meta.url;
+      const parentBase = ctx.baseUrl ?? ctx[Context.root]?.baseUrl ?? import.meta.url;
       const packageDir = packages.packageOf?.(MCP_CLIENT_MODULE, parentBase)?.dir ?? packages.resolution?.entries?.[MCP_CLIENT_MODULE]?.packageDir;
       if (packageDir === void 0 || packageDir === "") return void 0;
       return pathToFileURL(dirname(realpathSync(packageDir))).href;
@@ -10121,7 +10221,7 @@ function createServerLoader(ctx) {
     }
   }
   function importBases() {
-    const candidates = [ctx.root?.baseUrl, ctx.baseUrl, import.meta.url, installationBase(), hostEntryBaseUrl()];
+    const candidates = [ctx[Context.root]?.baseUrl, ctx.baseUrl, import.meta.url, installationBase(), hostEntryBaseUrl()];
     const bases = [];
     for (const candidate of candidates) {
       if (candidate !== void 0 && candidate !== "" && !bases.includes(candidate)) bases.push(candidate);
@@ -10609,7 +10709,7 @@ function scopedTools(scope, key) {
   return {
     restrict: (filter) => scope.tools.restrict(filter),
     guard: (guard) => scope.tools.guard(guard),
-    visibleNames: () => scope.tools.schemas(key).map((schema) => schema.name)
+    visibleNames: () => scope.tools.getAll(key).map((schema) => schema.name)
   };
 }
 function apply(ctx) {
@@ -10620,7 +10720,7 @@ function apply(ctx) {
   const isolation = new IsolationLayer({
     // The plugin's own context sees the unrestricted registry: deriving a deny
     // list from an agent's restricted view would oscillate (see isolation.ts).
-    catalog: () => ctx.tools.schemas().map((schema) => schema.name),
+    catalog: () => ctx.tools.getAll().map((schema) => schema.name),
     attribute: async (cwd) => (await attributor.attribute(cwd))?.roots ?? null,
     serverNamesForRoots: (roots) => manager.serverNamesForRoots(roots),
     blockedServerNames: () => manager.blockedServerNames(),

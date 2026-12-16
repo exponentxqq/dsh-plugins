@@ -45,6 +45,7 @@ import { MultiRootSandboxProvider } from '../src/sandbox.ts'
 import { MultiRootScopeService } from '../src/scope.ts'
 import { mountCompat } from './support/compat.ts'
 import { confined } from './support/confine.ts'
+import { disposeRoot } from './support/manual-mount.ts'
 import { allowsWrite, parseConfined, runConfined } from './support/dialect-grants.ts'
 import { requireKernelRunner } from './support/kernel-runner.ts'
 import { symlinkUnsupportedReason } from './support/temp-workspace.ts'
@@ -56,7 +57,7 @@ type Dialect = (typeof DIALECTS)[number]
 const COMMAND = ['bash', '-c', 'true']
 const TEMP_FILE = join(tmpdir(), `dsh-mr-matrix-${process.pid}.txt`)
 
-const fibers: Array<Awaited<ReturnType<Context['plugin']>>> = []
+const contexts: Context[] = []
 let fixture: FixtureWorkspace
 let siblings = { third: '', shared: '' }
 /** Why the symlink rows cannot run here, when the host refuses directory links. */
@@ -79,7 +80,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  while (fibers.length > 0) await fibers.pop()?.dispose()
+  while (contexts.length > 0) await disposeRoot(contexts.pop()!)
   await rm(TEMP_FILE, { force: true })
   fixture.dispose()
 })
@@ -103,20 +104,21 @@ interface World {
  * additional root (the fixture's `out` tree).
  */
 async function mountWorld(dialect: Dialect): Promise<World> {
+  // cordis 4.2：手动 new 到 root（fiber 挂载对 root 不可见）；diffBasisMaxBytes 与
+  // sandbox 的空 runner 默认在 loader 路径由 schema 填充，手动 new 须显式传
   const ctx = new Context()
-  fibers.push(
-    await ctx.plugin(SessionProjectionRegistry),
-    await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: fixture.workspace }),
-    await ctx.plugin(MultiRootScopeService),
-  )
+  contexts.push(ctx)
+  new SessionProjectionRegistry(ctx)
+  new SandboxPolicyService(ctx, { mode: 'workspace-write', workspaceRoot: fixture.workspace })
+  new MultiRootScopeService(ctx)
   await mountCompat(ctx)
-  fibers.push(await ctx.plugin(MultiRootFileSystem, { cwd: fixture.workspace }))
+  new MultiRootFileSystem(ctx, { cwd: fixture.workspace, diffBasisMaxBytes: 10_485_760 })
   ctx.multiRootScope.setAdditionalRoots(fixture.workspace, [{
     id: 'extra',
     path: fixture.outside,
     recordedPath: canonicalPath(fixture.outside),
   }])
-  fibers.push(await ctx.plugin(MultiRootSandboxProvider, {}))
+  new MultiRootSandboxProvider(ctx, { runnerCommand: [], runnerFailureSignatures: [], probeTimeoutMs: 5_000 })
   const provider = ctx.sandbox as LocalSandboxProvider
   provider.internals = { ...internalsFor(dialect) }
   return { ctx, provider }

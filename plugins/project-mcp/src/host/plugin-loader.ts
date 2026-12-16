@@ -34,7 +34,7 @@ import { realpathSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import type { ServerLoader } from './mcp-manager.ts'
 import type { ScannedServer } from './types.ts'
 
@@ -177,7 +177,7 @@ export function createServerLoader(ctx: Context): ServerLoader {
     try {
       const packages = ctx.get('pluginPackages') as PluginPackagesLike | undefined
       if (packages === undefined) return undefined
-      const parentBase = ctx.baseUrl ?? ctx.root?.baseUrl ?? import.meta.url
+      const parentBase = ctx.baseUrl ?? ctx[Context.root]?.baseUrl ?? import.meta.url
       const packageDir = packages.packageOf?.(MCP_CLIENT_MODULE, parentBase)?.dir
         ?? packages.resolution?.entries?.[MCP_CLIENT_MODULE]?.packageDir
       if (packageDir === undefined || packageDir === '') return undefined
@@ -201,7 +201,7 @@ export function createServerLoader(ctx: Context): ServerLoader {
    * @returns the candidate bases.
    */
   function importBases(): readonly string[] {
-    const candidates = [ctx.root?.baseUrl, ctx.baseUrl, import.meta.url, installationBase(), hostEntryBaseUrl()]
+    const candidates = [ctx[Context.root]?.baseUrl, ctx.baseUrl, import.meta.url, installationBase(), hostEntryBaseUrl()]
     const bases: string[] = []
     for (const candidate of candidates) {
       if (candidate !== undefined && candidate !== '' && !bases.includes(candidate)) bases.push(candidate)

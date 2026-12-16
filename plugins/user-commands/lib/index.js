@@ -8344,7 +8344,7 @@ function apply(ctx) {
     toolNames: (agent) => {
       const tools = ctx.get("tools");
       if (tools === void 0) return void 0;
-      return tools.schemas(agent).map((schema) => schema.name);
+      return tools.getAll(agent).map((schema) => schema.name);
     },
     skillSnapshot: async (cwd, agent, signal) => {
       const skills = ctx.get("skills");

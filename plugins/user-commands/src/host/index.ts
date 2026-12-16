@@ -73,11 +73,11 @@ interface CommandsService {
 /** 本插件用到的 `tools` 服务面（`ctx.get` 软读取；只消费工具名）。 */
 interface ToolsService {
   /**
-   * 该 scope 视角下模型可见的工具 schema。
+   * 该 scope 视角下模型可见的工具定义。
    * @param scope - 作用域键（agent 对象；缺省读全局视图）。
-   * @returns 可见工具 schema 列表。
+   * @returns 可见工具定义列表。
    */
-  schemas(scope?: object): readonly { readonly name: string }[]
+  getAll(scope?: object): readonly { readonly name: string }[]
 }
 
 /** 本插件用到的 `skills` 服务面（`ctx.get` 软读取）。 */
@@ -212,7 +212,7 @@ export function apply(ctx: Context): void {
       const tools = ctx.get('tools') as ToolsService | undefined
       if (tools === undefined) return undefined
       // agent 对象就是宿主工具注册表的作用域键：得到的是会话级掩码与工作区隔离后的可见面。
-      return tools.schemas(agent).map((schema) => schema.name)
+      return tools.getAll(agent).map((schema) => schema.name)
     },
     skillSnapshot: async (cwd, agent, signal) => {
       const skills = ctx.get('skills') as SkillsService | undefined

@@ -15,7 +15,7 @@ import { lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import type { Context } from '@deepseek-ai/cordis'
+import { symbols, type Context } from '@deepseek-ai/cordis'
 import type { ConnectionRpcResult } from '@deepseek-ai/dsh-client-connection'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -97,7 +97,9 @@ function createFakeHost(options: FakeHostOptions = {}): FakeHost {
     inject: (names: readonly string[], callback: (child: unknown) => unknown): void => {
       // 仿 cordis：依赖不齐时回调不运行（本插件的软挂载就建立在这个语义上）。
       if (!names.every((serviceName) => services.has(serviceName))) return
-      status.cleanup = callback({ root: { get } }) as (() => unknown) | undefined
+      // 仿 cordis 4.2：注入回调收到的子 fiber 上下文经 symbols.root（Symbol.for 全局
+      // 注册表）访问 root 服务层，`ctx.get(name)` 的服务查找全部走这里。
+      status.cleanup = callback({ [symbols.root]: { get } }) as (() => unknown) | undefined
     },
     get,
     logger: { warn: (...args: unknown[]): void => { warnings.push(args) } },

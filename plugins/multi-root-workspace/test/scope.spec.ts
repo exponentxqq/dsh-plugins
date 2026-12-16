@@ -15,7 +15,7 @@ import { canonicalPath } from '@deepseek-ai/dsh-sandbox'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId, buildSessionHeader, type Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt, { renderContextSnapshot } from '@deepseek-ai/dsh-system-prompt'
 import { MULTI_ROOT_CONTEXT_NAME, MultiRootScopeService, sanitizeAdditionalRoots } from '../src/scope.ts'
@@ -24,7 +24,6 @@ import type { FixtureWorkspace } from './support/temp-workspace.ts'
 
 let fixture: FixtureWorkspace
 let ctx: Context
-let fiber: Awaited<ReturnType<Context['plugin']>>
 
 beforeEach(async () => {
   fixture = createFixtureWorkspace('scope')
@@ -32,11 +31,13 @@ beforeEach(async () => {
   // for a path that does not exist, `canonicalPath` keeps the spelling as-is.
   mkdirSync(join(fixture.workspace, 'sub'))
   ctx = new Context()
-  fiber = await ctx.plugin(MultiRootScopeService)
+  // cordis 4.2：root fiber 恒无 plugin runtime，`ctx.plugin()` 挂的服务 root 读不到，
+  // 直接把服务 new 到 root ctx（本用例无依赖，无需触发 [Service.init]）
+  new MultiRootScopeService(ctx)
 })
 
 afterEach(async () => {
-  await fiber?.dispose()
+  await ctx.fiber.dispose()
   fixture.dispose()
 })
 
@@ -197,29 +198,53 @@ describe('root sanitization', () => {
 
 describe('workspace topology context', () => {
   let promptCtx: Context
-  let promptFibers: Array<Awaited<ReturnType<Context['plugin']>>>
   let session: Session
+
+  /** 冲刷一轮 macrotask：等待手动 new 触发的 `ctx.inject()` 软依赖 fiber 完成注册。 */
+  async function settle(): Promise<void> {
+    await new Promise(resolve => setImmediate(resolve))
+  }
+
+  /**
+   * 给手动 new 的 SandboxPolicyService 补上与生产初始态一致的 sandboxMode 投影
+   * 句柄：init 的注册依赖 sessionData（0.3.0 起新引入、测试环境未装），而
+   * resolve() 经 overrideOf 必读该句柄——无 sandbox/mode 事件时投影恒 null。
+   */
+  function withInitialProjection(service: SandboxPolicyService): SandboxPolicyService {
+    ;(service as { sandboxModeProjectionHandle: unknown }).sandboxModeProjectionHandle = {
+      stateOf: () => null,
+      readerFor: () => null,
+    }
+    return service
+  }
 
   beforeEach(async () => {
     promptCtx = new Context()
-    promptFibers = [
-      await promptCtx.plugin(SystemPrompt),
-      await promptCtx.plugin(SessionProjectionRegistry),
-      await promptCtx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: fixture.workspace }),
-      await promptCtx.plugin(MultiRootScopeService),
-    ]
-    const sessionId = SessionId('sess-topology')
-    session = Session.create(sessionId, undefined, {
-      version: SESSION_FORMAT_VERSION,
-      id: sessionId,
-      createdAt: 0,
-      isSeeded: false,
-      cwd: fixture.workspace,
+    // 手动 new 到 root（cordis 4.2 下 fiber 挂载对 root 不可见）。SandboxPolicyService
+    // 的 [Service.init] 依赖 sessionData（0.3.0 起新引入、本测试环境未装），无法经
+    // 真实路径触发：resolve() 经 overrideOf 读 init 注册的 sandboxMode 投影句柄，
+    // 这里补一个与生产初始态一致的桩（无 sandbox/mode 事件 → 投影恒 null →
+    // defaultMode）；policy context 因此不经真实路径注册，见 240 行断言的退化说明。
+    new SessionProjectionRegistry(promptCtx)
+    new SystemPrompt(promptCtx, {
+      // loader 路径由 volatile schema 默认填充的空 persona 前后缀
+      personaPrefix: { get: () => '' },
+      personaSuffix: { get: () => '' },
     })
+    withInitialProjection(new SandboxPolicyService(promptCtx, { mode: 'workspace-write', workspaceRoot: fixture.workspace }))
+    new MultiRootScopeService(promptCtx)
+    await settle()
+    const sessionId = SessionId('sess-topology')
+    // 0.3.0 起 Session 是接口（实例由 SessionData 服务持有，测试环境未装该包），
+    // 以消费面（header / id）的鸭子形态构造，字段值与原 Session.create 一致
+    session = {
+      id: sessionId,
+      header: buildSessionHeader(sessionId, { createdAt: 0, isSeeded: false, cwd: fixture.workspace }),
+    } as unknown as Session
   })
 
   afterEach(async () => {
-    while (promptFibers.length > 0) await promptFibers.pop()?.dispose()
+    await promptCtx.fiber.dispose()
   })
 
   const agent = (): Agent => ({ session }) as unknown as Agent
@@ -255,19 +280,21 @@ describe('workspace topology context', () => {
   it('contributes nothing while the policy is read-only, even with additional roots', async () => {
     promptCtx.multiRootScope.setAdditionalRoots(fixture.workspace, [root('x', fixture.outside)])
     const readOnly = new Context()
-    const fibers = [
-      await readOnly.plugin(SystemPrompt),
-      await readOnly.plugin(SessionProjectionRegistry),
-      await readOnly.plugin(SandboxPolicyService, { mode: 'read-only', workspaceRoot: fixture.workspace }),
-      await readOnly.plugin(MultiRootScopeService),
-    ]
+    new SessionProjectionRegistry(readOnly)
+    new SystemPrompt(readOnly, {
+      personaPrefix: { get: () => '' },
+      personaSuffix: { get: () => '' },
+    })
+    withInitialProjection(new SandboxPolicyService(readOnly, { mode: 'read-only', workspaceRoot: fixture.workspace }))
+    new MultiRootScopeService(readOnly)
+    await settle()
     try {
       readOnly.multiRootScope.setAdditionalRoots(fixture.workspace, [root('x', fixture.outside)])
       const assembly = await readOnly.systemPrompt.assemble({ agent: agent() })
       expect(assembly.contexts.find(context => context.name === MULTI_ROOT_CONTEXT_NAME)?.text).toBe('')
       expect(renderContextSnapshot(assembly)).not.toContain('workspace roots')
     } finally {
-      while (fibers.length > 0) await fibers.pop()?.dispose()
+      await readOnly.fiber.dispose()
     }
   })
 
@@ -286,8 +313,8 @@ describe('workspace topology context', () => {
 
   it('mounts without a system-prompt seam at all (soft dependency)', async () => {
     const bare = new Context()
-    const fiber = await bare.plugin(MultiRootScopeService)
+    new MultiRootScopeService(bare)
     expect(bare.multiRootScope.resolve(policy(fixture.workspace)).additionalRoots).toEqual([])
-    await fiber.dispose()
+    await bare.fiber.dispose()
   })
 })

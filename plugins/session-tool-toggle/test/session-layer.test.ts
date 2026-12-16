@@ -670,7 +670,7 @@ describe('agentSurface：子 fiber 内的生产适配', () => {
           calls.guards += 1
           return () => {}
         },
-        schemas: (scope?: object) => {
+        getAll: (scope?: object) => {
           calls.schemaScopes.push(scope)
           // 上游 schema 带 parameters；层的投影只保留 name + description。
           return names.map((name) => ({

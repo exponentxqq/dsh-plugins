@@ -54,9 +54,10 @@ it.runIf(process.platform === 'win32')('enforces real Windows writes in both roo
     const { MultiRootSandboxProvider } = await import(pathToFileURL(join(REPO_ROOT, 'lib/sandbox.js')).href) as typeof import('../src/sandbox.ts')
     // Select the real public Windows ACL runner; no permissive runner fallback.
     ctx.provide('sandboxPolicy', {} as never)
-    await ctx.plugin(MultiRootScopeService)
+    // cordis 4.2：手动 new 到 root；sandbox 的空 runner 默认在 loader 路径由 schema 填充
+    new MultiRootScopeService(ctx)
     await mountCompat(ctx)
-    await ctx.plugin(MultiRootSandboxProvider)
+    new MultiRootSandboxProvider(ctx, { runnerCommand: [], runnerFailureSignatures: [], probeTimeoutMs: 5_000 })
     const provider = ctx.sandbox as MultiRootSandboxProvider
     provider.internals = { chain: ['windows-acl'], windowsAclRunnerArgs: [process.execPath, fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-sandbox-windows-acl/runner'))] }
     ctx.multiRootScope.setAdditionalRoots(fixture.workspace, [{ id: 'extra', path: fixture.outside, recordedPath: canonicalPath(fixture.outside) }])
@@ -80,7 +81,7 @@ it.runIf(process.platform === 'win32')('enforces real Windows writes in both roo
     expect(psResult.status, psResult.stderr).toBe(0)
     expect(readFileSync(join(fixture.outside, 'powershell.txt'), 'utf8')).toBe('powershell')
     // Exercise the real ConPTY transport with the same confined argv seam.
-    await ctx.plugin(LocalSubprocess)
+    new LocalSubprocess(ctx)
     const psLiteral = (path: string) => path.replace(/'/g, "''")
     const ptyCommand = `[System.IO.File]::WriteAllText('${psLiteral(join(fixture.workspace, 'pty.txt'))}', 'primary'); [System.IO.File]::WriteAllText('${psLiteral(join(fixture.outside, 'pty.txt'))}', 'extra'); try { [System.IO.File]::WriteAllText('${psLiteral(join(third, 'pty.txt'))}', 'bad'); exit 11 } catch { [System.IO.File]::WriteAllText('${psLiteral(join(fixture.outside, 'pty-denied.txt'))}', 'denied') }; exit 23`
     const ptyArgv = await ctx.sandbox.confine(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', ptyCommand], policy)

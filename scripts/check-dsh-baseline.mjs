@@ -395,7 +395,14 @@ if (allowanceSet.size !== allowances.length) fail('pnpm-workspace.yaml contains 
 const locked = new Set([...readLockedPackages(readFileSync(LOCKFILE, 'utf8'))]
   .filter(entry => isAllowlisted(entry.slice(0, entry.lastIndexOf('@')))))
 const missing = [...locked].filter(entry => !allowanceSet.has(entry)).sort()
-const stale = allowances.filter(entry => !locked.has(entry)).sort()
+// stale 只校验家族内条目：cosmokit / cordis-plugin-* 等家族外豁免是
+// 「raised by hand」、只服务 pnpm 供应链校验（minimumReleaseAgeExclude 的
+// 原生读者是 pnpm install），它们不出现在 `locked`（家族过滤后的 lockfile
+// 视图）是设计事实而非漂移——对它们做 stale 断言属于越权误报。
+// 0.3.0-rc.2 解析集首次出现「家族外包处于发布冷却期」才撞出该误报。
+const stale = allowances
+  .filter(entry => !locked.has(entry) && isAllowlisted(entry.slice(0, entry.lastIndexOf('@'))))
+  .sort()
 for (const entry of missing) fail(`release-age allowlist is missing ${entry}`)
 for (const entry of stale) fail(`release-age allowlist has stale ${entry}`)
 note(`release-age allowlist: ${allowances.length} entries, lockfile ${locked.size} relevant packages`)

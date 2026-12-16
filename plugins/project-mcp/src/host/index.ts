@@ -87,7 +87,7 @@ function scopedTools(scope: Context, key: object): ScopedTools {
   return {
     restrict: (filter) => scope.tools.restrict(filter),
     guard: (guard) => scope.tools.guard(guard),
-    visibleNames: () => scope.tools.schemas(key).map((schema) => schema.name),
+    visibleNames: () => scope.tools.getAll(key).map((schema) => schema.name),
   }
 }
 
@@ -113,7 +113,7 @@ export function apply(ctx: Context): void {
   const isolation = new IsolationLayer({
     // The plugin's own context sees the unrestricted registry: deriving a deny
     // list from an agent's restricted view would oscillate (see isolation.ts).
-    catalog: () => ctx.tools.schemas().map((schema) => schema.name),
+    catalog: () => ctx.tools.getAll().map((schema) => schema.name),
     attribute: async (cwd) => (await attributor.attribute(cwd))?.roots ?? null,
     serverNamesForRoots: (roots) => manager.serverNamesForRoots(roots),
     blockedServerNames: () => manager.blockedServerNames(),

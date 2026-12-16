@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
-import type { Context } from '@deepseek-ai/cordis'
+import { symbols, type Context } from '@deepseek-ai/cordis'
 import { createServerLoader, entryBaseUrl, hostEntryBaseUrl, MCP_CLIENT_MODULE } from '../src/host/plugin-loader.ts'
 import type { ScannedServer } from '../src/host/types.ts'
 
@@ -49,7 +49,9 @@ function stubContext(options: {
     throw new Error(`boom at ${parentURL}`)
   }
   const ctx = {
-    root: options.rootBase === undefined ? undefined : { baseUrl: options.rootBase },
+    // cordis 4.2：根上下文经 symbol 键访问（生产代码读 ctx[Context.root]，
+    // symbols 经 Symbol.for 全局注册，与生产内联副本共享同一 symbol）。
+    [symbols.root]: options.rootBase === undefined ? undefined : { baseUrl: options.rootBase },
     baseUrl: options.selfBase,
     loader: {
       import: async (_specifier: string, parentURL: string) => {

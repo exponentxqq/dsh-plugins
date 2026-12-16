@@ -77,13 +77,13 @@ describe('the supported-release range', () => {
     expect(SUPPORTED_DSH_RANGE).toBe(`>=${DSH_BASELINE} <${baseline.major}.${baseline.minor + 1}.0`)
   })
 
-  it('is pinned to 0.2.2-rc.5, which is what makes the boundary table below concrete', () => {
+  it('is pinned to 0.3.0-rc.2, which is what makes the boundary table below concrete', () => {
     // The eight rows below are literal versions: they only mean what they say
     // against this baseline. When the baseline moves, re-derive the table
     // (code-design §3.1) and update this pin with it — this failure is the
     // reminder, never drift to be papered over.
-    expect(DSH_BASELINE).toBe('0.2.2-rc.5')
-    expect(SUPPORTED_DSH_RANGE).toBe('>=0.2.2-rc.5 <0.3.0')
+    expect(DSH_BASELINE).toBe('0.3.0-rc.2')
+    expect(SUPPORTED_DSH_RANGE).toBe('>=0.3.0-rc.2 <0.4.0')
   })
 })
 
@@ -95,54 +95,56 @@ describe("the contract's package inventory", () => {
 })
 
 /**
- * The boundary table from `code-design.md` §3.1, baseline `0.2.2-rc.5`, one
+ * The boundary table from `code-design.md` §3.1, baseline `0.3.0-rc.2`, one
  * case per row:
  *
  * | # | input(s)                          | expected | why                                        |
  * |---|-----------------------------------|----------|--------------------------------------------|
- * | 1 | `0.2.2-rc.5`                      | true     | the lower bound is inclusive               |
- * | 2 | `0.2.2-rc.6`, `0.2.2-rc.10`       | true     | same minor, ≥ baseline; `rc.10 > rc.6`     |
- * | 3 | `0.2.2`                           | true     | a final release outranks its prerelease    |
- * | 4 | `0.2.3-alpha.1`                   | true     | same minor, later patch: prereleases pass  |
- * | 5 | `0.2.1-rc.5`                      | false    | same minor but below the baseline          |
- * | 6 | `0.1.7-rc.2`, `0.2.0`             | false    | below the baseline                         |
- * | 7 | `0.3.0`, `0.3.0-alpha.1`          | false    | different minor (upper bound is exclusive) |
+ * | 1 | `0.3.0-rc.2`                      | true     | the lower bound is inclusive               |
+ * | 2 | `0.3.0-rc.3`, `0.3.0-rc.10`       | true     | same minor, ≥ baseline; `rc.10 > rc.3`     |
+ * | 3 | `0.3.0`                           | true     | a final release outranks its prerelease    |
+ * | 4 | `0.3.1-alpha.1`                   | true     | same minor, later patch: prereleases pass  |
+ * | 5 | `0.3.0-rc.1`, `0.3.0-alpha.1`     | false    | same minor but below the baseline          |
+ * | 6 | `0.2.3-alpha.4`, `0.2.2`          | false    | below the baseline                         |
+ * | 7 | `0.4.0`, `0.4.0-alpha.1`          | false    | different minor (upper bound is exclusive) |
  * | 8 | `1.0.0`, `0.9.9`, `''`, `latest`  | false    | out of domain / outside the grammar        |
  */
 describe('the supported-range boundary table', () => {
   it('accepts the baseline itself: the lower bound is inclusive', () => {
-    expect(isSupportedDshRelease('0.2.2-rc.5')).toBe(true)
+    expect(isSupportedDshRelease('0.3.0-rc.2')).toBe(true)
     expect(isSupportedDshRelease(DSH_BASELINE)).toBe(true)
   })
 
-  it('accepts later prereleases on the same minor, ranking rc.10 above rc.6 by value', () => {
-    for (const release of ['0.2.2-rc.6', '0.2.2-rc.10']) {
+  it('accepts later prereleases on the same minor, ranking rc.10 above rc.3 by value', () => {
+    for (const release of ['0.3.0-rc.3', '0.3.0-rc.10']) {
       expect(isSupportedDshRelease(release), release).toBe(true)
     }
-    expect(rank('0.2.2-rc.10', '0.2.2-rc.6')).toBe(1)
+    expect(rank('0.3.0-rc.10', '0.3.0-rc.3')).toBe(1)
   })
 
   it('accepts the final release above its own prerelease', () => {
-    expect(isSupportedDshRelease('0.2.2')).toBe(true)
-    expect(rank('0.2.2', '0.2.2-rc.1')).toBe(1)
+    expect(isSupportedDshRelease('0.3.0')).toBe(true)
+    expect(rank('0.3.0', '0.3.0-rc.1')).toBe(1)
   })
 
   it('accepts a prerelease of a later patch on the same minor', () => {
-    expect(isSupportedDshRelease('0.2.3-alpha.1')).toBe(true)
+    expect(isSupportedDshRelease('0.3.1-alpha.1')).toBe(true)
   })
 
   it('rejects a prerelease below the baseline on the same minor', () => {
-    expect(isSupportedDshRelease('0.2.1-rc.5')).toBe(false)
+    for (const release of ['0.3.0-rc.1', '0.3.0-alpha.1']) {
+      expect(isSupportedDshRelease(release), release).toBe(false)
+    }
   })
 
   it('rejects releases below the baseline, including a lower minor', () => {
-    for (const release of ['0.1.7-rc.2', '0.2.0']) {
+    for (const release of ['0.2.3-alpha.4', '0.2.2']) {
       expect(isSupportedDshRelease(release), release).toBe(false)
     }
   })
 
   it('rejects the next minor, even when it is numerically below the upper bound', () => {
-    for (const release of ['0.3.0', '0.3.0-alpha.1']) {
+    for (const release of ['0.4.0', '0.4.0-alpha.1']) {
       expect(isSupportedDshRelease(release), release).toBe(false)
     }
   })
@@ -256,28 +258,28 @@ describe('an installation that cannot be judged', () => {
 
 describe('a mixed installation', () => {
   it('is refused when two required packages disagree, and both releases are named', () => {
-    const report = classifyInstallation(reader(DSH_BASELINE, { '@deepseek-ai/dsh-fs-local': '0.2.3-alpha.1' }))
+    const report = classifyInstallation(reader(DSH_BASELINE, { '@deepseek-ai/dsh-fs-local': '0.3.0' }))
     expect(report.verdict).toBe('mixed')
     expect(report.release).toBeUndefined()
     expect(report.message).toContain(DSH_BASELINE)
-    expect(report.message).toContain('0.2.3-alpha.1')
+    expect(report.message).toContain('0.3.0')
   })
 
   it('is refused when an OPTIONAL package disagrees, not just a required one', () => {
-    const report = classifyInstallation(reader(DSH_BASELINE, { '@deepseek-ai/dsh-agent-instructions': '0.2.3-alpha.1' }))
+    const report = classifyInstallation(reader(DSH_BASELINE, { '@deepseek-ai/dsh-agent-instructions': '0.3.0' }))
     expect(report.verdict).toBe('mixed')
   })
 
   it('is refused even when both releases are inside the supported range', () => {
-    const report = classifyInstallation(reader(DSH_BASELINE, { '@deepseek-ai/dsh-fs-local': '0.2.3-alpha.1' }))
+    const report = classifyInstallation(reader(DSH_BASELINE, { '@deepseek-ai/dsh-fs-local': '0.3.0' }))
     expect(isSupportedDshRelease(DSH_BASELINE)).toBe(true)
-    expect(isSupportedDshRelease('0.2.3-alpha.1')).toBe(true)
+    expect(isSupportedDshRelease('0.3.0')).toBe(true)
     expect(report.verdict).toBe('mixed')
   })
 
   it('reports the inspected inventory so the odd package out is visible', () => {
-    const report = classifyInstallation(reader(DSH_BASELINE, { '@deepseek-ai/dsh-fs-local': '0.2.3-alpha.1' }))
-    expect(report.message).toContain('@deepseek-ai/dsh-fs-local 0.2.3-alpha.1')
+    const report = classifyInstallation(reader(DSH_BASELINE, { '@deepseek-ai/dsh-fs-local': '0.3.0' }))
+    expect(report.message).toContain('@deepseek-ai/dsh-fs-local 0.3.0')
     expect(report.message).toContain(`@deepseek-ai/dsh-sandbox-local ${DSH_BASELINE}`)
   })
 })
@@ -298,7 +300,7 @@ describe('an unsupported release', () => {
   })
 
   it('is refused BELOW the baseline and on the next minor too, not just far above it', () => {
-    for (const release of ['0.2.1-rc.5', '0.1.7-rc.2', '0.3.0', '0.3.0-alpha.1']) {
+    for (const release of ['0.2.2-rc.5', '0.1.7-rc.2', '0.4.0', '0.4.0-alpha.1']) {
       const report = classifyInstallation(reader(release))
       expect(report.verdict, release).toBe('unsupported')
       expect(report.release).toBe(release)
@@ -325,7 +327,7 @@ describe('the gate policy', () => {
   })
 
   it('refuses a mixed installation', () => {
-    const report = classifyInstallation(reader(DSH_BASELINE, { '@deepseek-ai/dsh-fs-local': '0.2.3-alpha.1' }))
+    const report = classifyInstallation(reader(DSH_BASELINE, { '@deepseek-ai/dsh-fs-local': '0.3.0' }))
     expect(() => assertSupportedInstallation(report)).toThrow(DshCompatUnsupportedError)
   })
 
@@ -347,10 +349,14 @@ describe('the gate is what the providers actually wait on', () => {
   it('leaves the fence and the sandbox unmounted while the service is absent', async () => {
     const fixture = createFixtureWorkspace('compat-gate')
     const ctx = new Context()
+    // cordis 4.2 起 root fiber 恒无 plugin runtime，fiber 的依赖判定只看全局注册表里
+    // 已激活的提供者：基础服务手动 new 到 root（否则 sandboxPolicy → sessionProjections
+    // → sessionData 的等待链会让 gated 行连 mount 后都起不来），gated 行保持
+    // `ctx.plugin()` 挂载——gate 语义由 fiber 的 inject 等待机制承载。
+    new SessionProjectionRegistry(ctx)
+    new SandboxPolicyService(ctx, { mode: 'workspace-write', workspaceRoot: fixture.workspace })
+    new MultiRootScopeService(ctx)
     const fibers = [
-      await ctx.plugin(SessionProjectionRegistry),
-      await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: fixture.workspace }),
-      await ctx.plugin(MultiRootScopeService),
       await ctx.plugin(MultiRootFileSystem, { cwd: fixture.workspace }),
       await ctx.plugin(MultiRootSandboxProvider, { cwd: fixture.workspace }),
     ]
@@ -362,10 +368,13 @@ describe('the gate is what the providers actually wait on', () => {
       expect(ctx.get('sandbox')).toBeUndefined()
 
       await mountCompat(ctx)
+      // 唤醒是异步的：等两行各自 settle（启动完成或加载失败）再断言
+      await Promise.all(fibers)
       expect(ctx.get('fs')).toBeDefined()
       expect(ctx.get('sandbox')).toBeDefined()
     } finally {
       while (fibers.length > 0) await fibers.pop()?.dispose()
+      await ctx.fiber.dispose()
       fixture.dispose()
     }
   })

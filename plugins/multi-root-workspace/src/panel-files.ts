@@ -1,6 +1,6 @@
 /** Additional-root file browsing through the plugin's existing Connection channel. */
 import { isAbsolute, resolve } from 'node:path'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-workspace-files'
 import type { PanelCall, FilePreview, FilesView } from './contract.ts'
 import { canonicalPath } from '@deepseek-ai/dsh-sandbox'
@@ -18,7 +18,7 @@ export async function browseRoot(ctx: Context, primaryRoot: string, request: Pan
   if (isAbsolute(path) || /^[a-z][a-z\d+.-]*:/iu.test(path) || path.includes('\0')) throw new RootValidationError('invalid-ref', 'a root-relative path is required')
   const absolute = canonicalPath(resolve(root.path, path))
   if (!isCanonicallyUnder(absolute, root.path)) throw new RootValidationError('invalid-ref', 'the path is outside the selected root')
-  const files = ctx.root.get('workspaceFiles')
+  const files = ctx[Context.root].get('workspaceFiles')
   if (files === undefined) throw new Error('workspace-files is not composed')
   const scope = { sessionId: request.sessionId as never, workspaceRoot: root.path }
   let result: FilesView | FilePreview

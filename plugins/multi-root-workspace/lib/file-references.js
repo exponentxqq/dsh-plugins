@@ -42,7 +42,7 @@ function adaptFileReferenceLocal(module) {
 let memoizedOutcome;
 /** 执行一次动态导入 + 结构探针并分类；模块级记忆化，永不 reject。 */
 function loadOutcome() {
-	memoizedOutcome ??= import("@deepseek-ai/dsh-file-reference-local").then((module) => {
+	memoizedOutcome ??= import("./search-BGOvK0Gd.js").then((module) => {
 		const api = adaptFileReferenceLocal(module);
 		return api === void 0 ? {
 			status: "broken",

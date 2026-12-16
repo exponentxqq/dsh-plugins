@@ -24,7 +24,7 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import { canonicalPath } from '@deepseek-ai/dsh-sandbox'
 import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
-import { Session, SessionId, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId, buildSessionHeader, type Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { MultiRootFileSystem } from '../src/fs.ts'
 import * as Instructions from '../src/instructions.ts'
@@ -33,6 +33,7 @@ import * as LlmMessage from '../src/compat/llm-message.ts'
 import { PLUGIN_SOURCE } from '../src/instructions.ts'
 import { MultiRootScopeService } from '../src/scope.ts'
 import { mountCompat } from './support/compat.ts'
+import { disposeRoot } from './support/manual-mount.ts'
 import { createFixtureWorkspace } from './support/temp-workspace.ts'
 import type { FixtureWorkspace } from './support/temp-workspace.ts'
 
@@ -42,7 +43,7 @@ let repoB: string
 let dshHome: string
 let previousDshHome: string | undefined
 let counter = 0
-const fibers: Array<Awaited<ReturnType<Context['plugin']>>> = []
+const contexts: Context[] = []
 
 beforeEach(() => {
   fixture = createFixtureWorkspace('instructions')
@@ -56,11 +57,33 @@ beforeEach(() => {
 
 afterEach(async () => {
   vi.restoreAllMocks()
-  while (fibers.length > 0) await fibers.pop()?.dispose()
+  while (contexts.length > 0) await disposeRoot(contexts.pop()!)
   if (previousDshHome === undefined) delete process.env.DSH_HOME
   else process.env.DSH_HOME = previousDshHome
   fixture.dispose()
 })
+
+/**
+ * 0.3.0 起 Session 是接口（实例由 SessionData 服务持有，测试环境未装该包），
+ * 以消费面（header / id）的鸭子形态构造；事件对投影注册表的深入路径由
+ * seq 0 提前返回（与原真 Session 行为一致，见 mountWorld 内注释）。
+ */
+function testSession(id: string, cwd: string): Session {
+  const sessionId = SessionId(id)
+  return {
+    id: sessionId,
+    header: buildSessionHeader(sessionId, { createdAt: 0, isSeeded: false, cwd }),
+  } as unknown as Session
+}
+
+/** 手动 new 的 SandboxPolicyService 需补上与生产初始态一致的 sandboxMode 投影句柄（init 依赖未装的 sessionData）。 */
+function withInitialProjection(service: SandboxPolicyService): SandboxPolicyService {
+  ;(service as { sandboxModeProjectionHandle: unknown }).sandboxModeProjectionHandle = {
+    stateOf: () => null,
+    readerFor: () => null,
+  }
+  return service
+}
 
 /** One mounted composition plus the handle a spec drives it with. */
 interface World {
@@ -86,28 +109,21 @@ interface World {
  * @returns the world.
  */
 async function mountWorld(config: Instructions.Config = {}, roots: readonly string[] = []): Promise<World> {
+  // cordis 4.2：手动 new 到 root（fiber 挂载对 root 不可见）；diffBasisMaxBytes 在
+  // loader 路径由 schema 默认填充。行本体直接 apply 到 root：其 ctx.on 监听与
+  // ctx.inject(['fs']) 的 wrap 都落在 root 层，root 上的事件与读取直达。
   const ctx = new Context()
-  fibers.push(
-    await ctx.plugin(SessionProjectionRegistry),
-    await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: fixture.workspace }),
-    await ctx.plugin(MultiRootScopeService),
-  )
+  contexts.push(ctx)
+  new SessionProjectionRegistry(ctx)
+  withInitialProjection(new SandboxPolicyService(ctx, { mode: 'workspace-write', workspaceRoot: fixture.workspace }))
+  new MultiRootScopeService(ctx)
   await mountCompat(ctx)
-  fibers.push(
-    await ctx.plugin(MultiRootFileSystem, { cwd: fixture.workspace }),
-    await ctx.plugin(Instructions, config),
-  )
+  new MultiRootFileSystem(ctx, { cwd: fixture.workspace, diffBasisMaxBytes: 10_485_760 })
+  Instructions.apply(ctx, config)
 
   // A real Session, because `ctx.sandboxPolicy.resolve({ session })` reads the
   // session projection, not just the header.
-  const sessionId = SessionId(`sess-instructions-${counter += 1}`)
-  const session = Session.create(sessionId, undefined, {
-    version: SESSION_FORMAT_VERSION,
-    id: sessionId,
-    createdAt: 0,
-    isSeeded: false,
-    cwd: fixture.workspace,
-  })
+  const session = testSession(`sess-instructions-${counter += 1}`, fixture.workspace)
   const agent = { session } as unknown as Agent
   const setRoots = (paths: readonly string[]): void => {
     ctx.multiRootScope.setAdditionalRoots(
@@ -668,10 +684,7 @@ describe('delivery bookkeeping under pressure', () => {
     mkdirSync(join(repoA, 'src'))
     writeFileSync(join(repoA, 'src', 'AGENTS.md'), '# first session nested rules')
     const world = await mountWorld({}, [repoA])
-    const sessionId = SessionId('other-session')
-    const other = Session.create(sessionId, undefined, {
-      version: SESSION_FORMAT_VERSION, id: sessionId, createdAt: 0, isSeeded: false, cwd: fixture.workspace,
-    })
+    const other = testSession('other-session', fixture.workspace)
     const complete = world.touch(join(repoA, 'src', 'file.ts'), { callId: 'same', deferResult: true })
     world.touch(join(repoA, 'other.ts'), { callId: 'same', session: other })
     complete()

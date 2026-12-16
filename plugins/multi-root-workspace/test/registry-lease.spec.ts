@@ -7,14 +7,14 @@
 import { mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import type { Fiber } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
 import MultiRootRegistry, { DOMAIN_NAME, REGISTRY_CONTENDED_MESSAGE } from '../src/registry.ts'
 import { RegistryAuthorityLease, RegistryLeaseContendedError } from '../src/registry-lease.ts'
 import { leaseNameWin32 } from '../src/registry-lease-win32.ts'
 import { RootValidationError } from '../src/roots.ts'
 import MultiRootScopeService from '../src/scope.ts'
 import { mountCompat } from './support/compat.ts'
+import { disposeRoot } from './support/manual-mount.ts'
 import { mountRegistryStack, type RegistryStack } from './support/registry-stack.ts'
 import { createFixtureWorkspace, type FixtureWorkspace } from './support/temp-workspace.ts'
 
@@ -157,8 +157,8 @@ describe('registry authority at the service boundary', () => {
 /** One registry mounted over a fake domain whose write and open steps can be interleaved by hand. */
 interface ControlledWorld {
   readonly ctx: Context
-  /** The mounted root fiber; `dispose()` is the teardown under test. */
-  readonly fiber: Fiber
+  /** The teardown under test: 串行逆序执行手动挂载各服务的卸载（registry 最先）。 */
+  readonly dispose: () => Promise<void>
   readonly registry: MultiRootRegistry
   /** `put:start` / `put:end` / `close` / `open:start` / `open:end`, in the order they happened. */
   readonly events: readonly string[]
@@ -202,7 +202,9 @@ async function mountWithControlledDomain(options: {
   }
   let opens = 0
   const ctx = new Context()
-  await ctx.plugin(MultiRootScopeService)
+  // cordis 4.2：手动 new 到 root；registry 的 [Service.init]（authority 获取）
+  // 在 fiber 路径由挂载自动跑，这里显式触发（contended 时 init 不 openDomain，不阻塞）
+  new MultiRootScopeService(ctx)
   ctx.provide('storageDomain', {
     open: async () => {
       opens += 1
@@ -216,11 +218,12 @@ async function mountWithControlledDomain(options: {
     },
   })
   await mountCompat(ctx)
-  const fiber = await ctx.plugin(MultiRootRegistry, { leasePath })
+  const registry = new MultiRootRegistry(ctx, { leasePath })
+  await (registry as unknown as Record<symbol, () => Promise<void>>)[Service.init]()
   return {
     ctx,
-    fiber,
-    registry: ctx.multiRootRegistry,
+    registry,
+    dispose: () => disposeRoot(ctx),
     events,
     putStarted: () => putEntered.promise,
     finishPut: () => { putGate.resolve() },
@@ -236,7 +239,7 @@ describe('authority teardown', () => {
     const add = world.registry.add(primary, { path: extra })
     await world.putStarted()
 
-    const disposal = world.fiber.dispose()
+    const disposal = world.dispose()
     // The teardown must be waiting for that write, not racing it.
     await new Promise(resolve => setTimeout(resolve, 10))
     expect(world.events).not.toContain('close')
@@ -259,12 +262,12 @@ describe('authority teardown', () => {
     const second = await mountWithControlledDomain({ gateFirstOpen: true })
     expect(second.registry.authority.kind).toBe('contended')
 
-    await first.fiber.dispose()
+    await first.dispose()
 
     // The takeover acquires the real lease, then blocks inside openDomain().
     const refreshing = second.registry.refresh(primary)
     await second.openStarted()
-    const disposal = second.fiber.dispose()
+    const disposal = second.dispose()
     second.finishOpen()
     await disposal
     await refreshing

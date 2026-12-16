@@ -282,7 +282,7 @@ export interface WorkspaceUniverseHostAccess {
 /** 宿主工具注册表的窄面（只声明本模块调用的能力，`ctx.get('tools')` 的收窄目标）。 */
 interface GlobalToolsLike {
   /** 未受限全局注册表（不传 scope）：工作区宇宙的工具读数面（④ D1）。 */
-  schemas(): readonly VisibleToolSchema[]
+  getAll(): readonly VisibleToolSchema[]
 }
 
 /** 宿主技能目录的窄面（`ctx.get('skills')` 的收窄目标）。 */
@@ -350,7 +350,7 @@ export function createWorkspaceUniverseReader(
     }
     let schemas: readonly VisibleToolSchema[]
     try {
-      schemas = tools.schemas()
+      schemas = tools.getAll()
     } catch (error) {
       // 读失败可能是瞬时的（注册表重扫窗口），每次 warn 带原文，便于按时间定位。
       access.log.warn(`读取全局工具注册表失败，工作区默认档页面无清单可列：${messageOf(error)}`)

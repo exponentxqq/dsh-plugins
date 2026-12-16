@@ -199,7 +199,7 @@ export function apply(ctx: Context): void {
   // fiber" contract the upstream package declares (see that file for the full
   // reasoning chain).
   ctx.inject(['connection', 'webServer'], (connectionCtx) => {
-    const connection = connectionCtx.root.get('connection')
+    const connection = connectionCtx[Context.root].get('connection')
     if (connection === undefined) {
       ctx.logger.warn('multi-root: connection resolved without the service; the panel channel is not mounted')
       return

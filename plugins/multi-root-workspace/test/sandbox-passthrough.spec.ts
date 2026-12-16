@@ -29,16 +29,19 @@ import { createFixtureWorkspace } from './support/temp-workspace.ts'
 import type { FixtureWorkspace } from './support/temp-workspace.ts'
 
 let fixture: FixtureWorkspace
-const fibers: Array<Awaited<ReturnType<Context['plugin']>>> = []
+const contexts: Context[] = []
 
 beforeEach(() => {
   fixture = createFixtureWorkspace('sandbox')
 })
 
 afterEach(async () => {
-  while (fibers.length > 0) await fibers.pop()?.dispose()
+  while (contexts.length > 0) await contexts.pop()?.fiber.dispose()
   fixture.dispose()
 })
+
+/** 手动 new 不走 schema：与 loader 路径 `static Config` 一致的默认值。 */
+const SANDBOX_DEFAULTS = { runnerCommand: [] as string[], runnerFailureSignatures: [] as string[], probeTimeoutMs: 5_000 }
 
 const DIALECTS = ['seatbelt', 'bwrap', 'landlock'] as const
 type Dialect = (typeof DIALECTS)[number]
@@ -52,16 +55,16 @@ function internalsFor(dialect: Dialect): SandboxInternals {
 }
 
 async function mountProvider(plugin: unknown, mode: SandboxPolicy['mode']): Promise<LocalSandboxProvider> {
+  // cordis 4.2：手动 new 到 root（fiber 挂载对 root 不可见）
   const ctx = new Context()
-  fibers.push(
-    await ctx.plugin(SessionProjectionRegistry),
-    await ctx.plugin(SandboxPolicyService, { mode, workspaceRoot: fixture.workspace }),
-  )
+  contexts.push(ctx)
+  new SessionProjectionRegistry(ctx)
+  new SandboxPolicyService(ctx, { mode, workspaceRoot: fixture.workspace })
   if (plugin === MultiRootSandboxProvider) {
-    fibers.push(await ctx.plugin(MultiRootScopeService))
+    new MultiRootScopeService(ctx)
     await mountCompat(ctx)
   }
-  fibers.push(await ctx.plugin(plugin as never, {}))
+  new (plugin as new (ctx: Context, config: typeof SANDBOX_DEFAULTS) => LocalSandboxProvider)(ctx, SANDBOX_DEFAULTS)
   return ctx.sandbox as LocalSandboxProvider
 }
 
@@ -104,18 +107,16 @@ describe('empty-root passthrough', () => {
 
   it('honours the operator runnerCommand configuration like upstream', async () => {
     const ctx = new Context()
-    fibers.push(
-      await ctx.plugin(SessionProjectionRegistry),
-      await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: fixture.workspace }),
-      await ctx.plugin(MultiRootScopeService),
-    )
+    contexts.push(ctx)
+    new SessionProjectionRegistry(ctx)
+    new SandboxPolicyService(ctx, { mode: 'workspace-write', workspaceRoot: fixture.workspace })
+    new MultiRootScopeService(ctx)
     await mountCompat(ctx)
-    fibers.push(
-      await ctx.plugin(MultiRootSandboxProvider, {
-        runnerCommand: ['my-runner'],
-        runnerFailureSignatures: ['my-runner: fatal'],
-      }),
-    )
+    new MultiRootSandboxProvider(ctx, {
+      runnerCommand: ['my-runner'],
+      runnerFailureSignatures: ['my-runner: fatal'],
+      probeTimeoutMs: 5_000,
+    })
     const wrapped = await confined(ctx.sandbox, ['bash', '-c', 'true'], policy('workspace-write'))
     expect(wrapped.argv[0]).toBe('my-runner')
     const separator = wrapped.argv.indexOf('--')

@@ -30,10 +30,13 @@
  *
  * 为什么不是普通 `import`：上游包把浏览器半发成 `lib/client.js` 的
  * `window.__ModuleLoader__.load({ id, factory })` 壳，外部依赖（react / react-dom /
- * slots / cordis）由 dsh 的 loader 模块表注入，没有可直接 `import` 的 ESM 入口。
- * 本文件在测试侧最小复刻 loader：读入**真产物源码**，给出与宿主一致的模块表，
- * 捕获 factory 后调用。被测对象仍是真 renderer 实现，不 stub 任何
- * `SlotRegistry` / `register` / `inject` / `renderSlot` / `only` 语义。
+ * cordis）由 dsh 的 loader 模块表注入，没有可直接 `import` 的 ESM 入口；0.3.0 起
+ * renderer 的产物还点名 `@deepseek-ai/dsh-client-ui-slots/client`（slots 的浏览器
+ * 半，同样是壳）——宿主 loader 对它按壳登记解析而非外部模块注入，本文件复刻同一
+ * 语义（见 {@link EXTERNAL_MODULES} 的 getter）。测试侧最小复刻 loader：读入
+ * **真产物源码**，给出与宿主一致的模块表，捕获 factory 后调用。被测对象仍是真
+ * renderer 实现，不 stub 任何 `SlotRegistry` / `register` / `inject` / `renderSlot`
+ * / `only` 语义。
  *
  * 常驻且不 skip：本文件是「main keyed / children / only / owner 份额 / inject / 崩溃边界
  * 语义漂移」的长期哨兵。测试内注释与断言话术均为 zh-CN；上游标识符保留原名。
@@ -56,7 +59,9 @@ import {
 } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as Cordis from '@deepseek-ai/cordis'
-import * as Slots from '@deepseek-ai/dsh-client-ui-slots'
+// 类型专用：运行时的 slots 来自下方复刻 loader 加载的浏览器壳（`/client` 子路径），
+// 包根入口只剩 Host 空体（`export { apply }`），不再是 slots 运行时。
+import type * as Slots from '@deepseek-ai/dsh-client-ui-slots'
 import type { WorkspaceConfigWorkspaceContext } from '@dsh-plugins/contracts'
 // 类型专用：加载两个模块增强声明——renderer 的 'root' / ctx.slots，layout 的 'main'。
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -70,25 +75,30 @@ const SECTION = WORKSPACE_CONFIG_SECTION
 /** 面板 id（`main` 的 key，也是 sidebar.panellist 的 id）。 */
 const PANEL = PANEL_ID
 
-/** 真 renderer 浏览器产物被 loader 捕获后的 apply 面。 */
-interface RealRendererClient {
-  apply(ctx: Cordis.Context): void
-}
-
 /** loader 壳的登记记录（id 只用于诊断，PoC 不依赖）。 */
 interface ModuleLoaderRecord {
   id: string
-  factory: (requireModule: (name: string) => unknown) => RealRendererClient
+  factory: (requireModule: (name: string) => unknown) => unknown
 }
 
-/** 宿主 loader 注入给 renderer 外部依赖的模块表（与 dsh loader 同名同包）。 */
+/**
+ * 宿主 loader 解析浏览器壳依赖的模块表（与 dsh loader 同名同包）。
+ *
+ * 前五项是宿主注入的外部模块；`@deepseek-ai/dsh-client-ui-slots/client` 不同——
+ * 0.3.0 起 renderer 的产物点名 slots 的浏览器半（`/client` 子路径，包根入口只剩
+ * Host 空体）。宿主 loader（`dsh-client-modules`）对它按**壳登记**解析而不是外部
+ * 模块注入，getter 里复刻同一语义：惰性执行真 slots 壳拿到其模块对象后缓存，
+ * renderer 的 factory 取到的就是真 `SlotCore` 运行时。
+ */
 const EXTERNAL_MODULES: Readonly<Record<string, unknown>> = {
   react: React,
   'react-dom': ReactDOM,
   'react-dom/client': ReactDOMClient,
   'react/jsx-runtime': ReactJsxRuntime,
-  '@deepseek-ai/dsh-client-ui-slots': Slots,
   '@deepseek-ai/cordis': Cordis,
+  get '@deepseek-ai/dsh-client-ui-slots/client'(): unknown {
+    return loadRealSlotsClient()
+  },
 }
 
 /** 按宿主的模块表词解析外部依赖；表外模块立刻失败（不静默降级）。 */
@@ -99,7 +109,31 @@ function requireExternal(name: string): unknown {
   return EXTERNAL_MODULES[name]
 }
 
+/** slots 浏览器壳（`/client`）的加载缓存：renderer 经模块表 require 的真模块。 */
+let cachedSlotsClient: unknown
+
+/** 真 renderer 浏览器产物被 loader 捕获后的 apply 面。 */
+interface RealRendererClient {
+  apply(ctx: Cordis.Context): void
+}
+
+/** renderer 浏览器产物的加载缓存（真模块只求值一次）。 */
 let cachedRenderer: RealRendererClient | undefined
+
+/**
+ * 加载真 `@deepseek-ai/dsh-client-ui-slots/client` 浏览器产物。
+ *
+ * 它与 renderer 一样是 `lib/client.js` 的 loader 壳（零外部依赖，`SlotCore` 等全部
+ * 内联），不能直接 `import`；经 {@link EXTERNAL_MODULES} 的 getter 被 renderer 的
+ * factory require 到。
+ * @returns 真 slots 浏览器半的模块对象（`SlotCore` / `apply` 等）。
+ */
+function loadRealSlotsClient(): unknown {
+  if (cachedSlotsClient === undefined) {
+    cachedSlotsClient = loadBrowserShellModule('@deepseek-ai/dsh-client-ui-slots')
+  }
+  return cachedSlotsClient
+}
 
 /**
  * 加载真 `@deepseek-ai/dsh-client-ui-renderer/client` 产物。
@@ -107,12 +141,27 @@ let cachedRenderer: RealRendererClient | undefined
  * 复刻 dsh loader 的两步：① 在 `window.__ModuleLoader__` 上承接
  * `{ id, factory }` 登记；② 用宿主模块表调用 factory，得到 `apply`。加载完成后
  * 还原 `__ModuleLoader__`，不污染其它用例。
+ * @returns 真 renderer 的 `apply` 面。
  */
 function loadRealRendererClient(): RealRendererClient {
-  if (cachedRenderer !== undefined) return cachedRenderer
+  if (cachedRenderer === undefined) {
+    cachedRenderer = loadBrowserShellModule<RealRendererClient>('@deepseek-ai/dsh-client-ui-renderer')
+  }
+  return cachedRenderer
+}
 
+/**
+ * 复刻 dsh loader 执行一个浏览器壳产物，返回 factory 求值出的模块对象。
+ *
+ * 浏览器半没有可直接 `import` 的 ESM 入口（`lib/client.js` 第 1 行就是
+ * `window.__ModuleLoader__.load({ id, factory })` 壳）：读入**真产物源码**，在
+ * `window.__ModuleLoader__` 上承接登记，用 {@link EXTERNAL_MODULES} 调用 factory。
+ * @param packageName - 待加载的 `@deepseek-ai` 包名（取其 `lib/client.js`）。
+ * @returns factory 以宿主模块表求值出的真模块对象。
+ */
+function loadBrowserShellModule<T>(packageName: string): T {
   const packageDir = dirname(
-    createRequire(import.meta.url).resolve('@deepseek-ai/dsh-client-ui-renderer/package.json'),
+    createRequire(import.meta.url).resolve(`${packageName}/package.json`),
   )
   const bundlePath = resolve(packageDir, 'lib/client.js')
   const source = readFileSync(bundlePath, 'utf8')
@@ -123,11 +172,11 @@ function loadRealRendererClient(): RealRendererClient {
   }
   const previousLoader = loaderWindow.__ModuleLoader__
 
-  let loaded: RealRendererClient | undefined
+  let loaded: T | undefined
   loaderWindow.__ModuleLoader__ = {
     load(record) {
       // factory 内会按 requires 取 react / slots / cordis；模块表由本测试提供。
-      loaded = record.factory(requireExternal)
+      loaded = record.factory(requireExternal) as T
     },
   }
 
@@ -141,9 +190,8 @@ function loadRealRendererClient(): RealRendererClient {
   }
 
   if (loaded === undefined) {
-    throw new Error('真 renderer 产物没有通过 window.__ModuleLoader__.load 完成登记')
+    throw new Error(`真产物没有通过 window.__ModuleLoader__.load 完成登记：${packageName}`)
   }
-  cachedRenderer = loaded
   return loaded
 }
 

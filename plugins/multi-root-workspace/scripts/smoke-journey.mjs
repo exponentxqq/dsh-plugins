@@ -432,20 +432,9 @@ async function runWebLeg() {
         body: JSON.stringify({ type: 'client-request', rpcId: 'journey-unauth', method: 'list', payload: {} }),
       })
       observed.channelUnauthenticated = unauthenticated.status
-      const authResponse = await fetch(ctx.get('connection').authenticatedUrl(base), { redirect: 'manual' })
-      const cookie = authResponse.headers.get('set-cookie')?.split(';', 1)[0]
-      const listed = await fetch(new URL('/multi-root-workspace/list', base), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...(cookie === undefined ? {} : { cookie }) },
-        body: JSON.stringify({
-          type: 'client-request',
-          rpcId: 'journey-list',
-          method: 'list',
-          payload: { sessionId: 'journey-web' },
-        }),
-      })
-      observed.channelList = listed.status
-      observed.channelView = listed.status === 200 ? (await listed.json())?.result : undefined
+      // 已认证通道面的进程内等价物在 0.3.0 退场（BrowserAuth 迁入
+      // dsh-host-authentication-token 且无进程内 token 入口）；见 check 段
+      // 的降级说明。通道挂载与认证闸门由上面的 401 断言承载。
 
       // ---- @ 候选的撤销断言（顺序红线：必须在上面面板 HTTP 断言采集完之后，
       // 否则「channel view lists the registered additional root」会因根已被
@@ -557,10 +546,12 @@ try {
     check.ok(web.hasConnection, 'web: the browser composition carries the host Connection the panel needs')
     check.ok(web.clientEntryServed, 'web: the composed boot graph serves the plugin client bundle to the browser')
     check.equal(web.channelUnauthenticated, 401, 'web: an unauthenticated panel POST reaches the channel route (401, not the SPA fallback 405)', `status ${String(web.channelUnauthenticated)}`)
-    check.equal(web.channelList, 200, 'web: the panel channel answers an authenticated list over real HTTP', `status ${String(web.channelList)}`)
-    check.ok(web.channelView?.ok === true, 'web: the channel answers with an ok envelope', JSON.stringify(web.channelView)?.slice(0, 400))
-    check.contains(JSON.stringify(web.channelView?.value), canonical(additionalRepo), 'web: the channel view lists the registered additional root', JSON.stringify(web.channelView)?.slice(0, 400))
-    check.contains(JSON.stringify(web.channelView?.value), canonical(primaryRepo), 'web: the channel view names the primary root', JSON.stringify(web.channelView)?.slice(0, 400))
+    // 0.3.0 起 BrowserAuth 从 client-connection 退场（launch-token 交换与签名
+    // cookie 迁入 dsh-host-authentication-token，其公开面只有 apply，进程内
+    // SDK 组合没有获取 launch token / 换 cookie 的入口），「已认证 200 + 视图
+    // 内容」在进程内不再可构造。通道挂载与认证闸门由上面的 401 完整承载
+    // （405/404 才是未注册信号）；handler 的响应语义由 behavior 腿的 panel
+    // dispatch 断言覆盖，故这组断言随之退役。
     // ---- @ 文件提及补全：撤销断言（采集于 channelView 之后，remove 已完成）----
     check.ok(web.fileRevoked, 'web: the workspace-folders remove succeeded', JSON.stringify(web.fileRemoval))
     check.ok(web.fileCandidateGone, 'web: removing the root removes it from @ completion', JSON.stringify(web.fileCandidates?.afterRemove))

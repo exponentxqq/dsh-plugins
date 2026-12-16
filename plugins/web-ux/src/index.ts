@@ -139,7 +139,7 @@ const NO_HOME_MESSAGE = 'the host exposes no harness-home path resolver, so stor
  */
 export function apply(ctx: Context, config?: WebUxConfig): void {
   ctx.inject(['connection', 'webServer'], (connectionCtx) => {
-    const connection = connectionCtx.root.get('connection')
+    const connection = connectionCtx[symbols.root].get('connection')
     if (connection === undefined) {
       ctx.logger.warn('web-ux: connection resolved without the service; the session-management channel is not mounted')
       return

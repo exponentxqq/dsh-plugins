@@ -28,6 +28,14 @@ import { mountCompat } from './support/compat.ts'
 import { createFixtureWorkspace } from './support/temp-workspace.ts'
 import type { FixtureWorkspace } from './support/temp-workspace.ts'
 
+// 0.3.0 起上游把 WorkspaceFileSearch 收进内部模块（包根不再导出），compat 层的
+// 结构探针按设计静默降级（不变式 11：peer 结构不符 → 不加载）。为保住 C7-3
+// 「走真上游检索载体」的测试意图（真列目录 + 真逃逸检查，见文件头对 D13 反例
+// 的说明），把探针可见的包根 mock 为真实现——从包的 src/search.ts 子路径直取。
+vi.mock('@deepseek-ai/dsh-file-reference-local', async () => {
+  return await import('@deepseek-ai/dsh-file-reference-local/src/search.ts')
+})
+
 /** 一次 `list` 调用的参数快照（透传断言的数据源）。 */
 interface RecordedCall {
   readonly agent: Agent
@@ -107,13 +115,16 @@ afterEach(async () => {
  */
 async function mountRow(roots: readonly string[] = []): Promise<World> {
   const ctx = new Context()
-  await ctx.plugin(MultiRootScopeService)
+  // cordis 4.2：手动 new 到 root（fiber 挂载对 root 不可见）
+  new MultiRootScopeService(ctx)
   await mountCompat(ctx)
   // 桩 provider 直接 new：Service 构造即注册（随所属 fiber 卸载自动移除）。
   // 刻意不用 ctx.get('fileReferences')——它返回 cordis 的 traceable 代理，
   // 方法属性会被再包一层 shadow 函数，`Object.is` 级断言（C7-7）必须落在
   // 原始实例上；wrap/restore 经代理的描述符转发，最终也落在原始实例上。
   const stub = new StubFileReferences(ctx)
+  // wrap 型行保留 fiber 挂载：其 inject 从 root 注册表解析，卸载恢复语义
+  // （C7-7）由 fiber dispose 承载
   await ctx.plugin(FileReferences)
   // 行的 apply 内部用 ctx.inject(['fileReferences'], …) 异步挂 wrap；
   // 等 wrap 真正落到实例上，后续 list 才走被测路径而非原始桩方法。

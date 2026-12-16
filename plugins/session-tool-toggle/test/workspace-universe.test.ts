@@ -380,7 +380,7 @@ describe('createWorkspaceUniverseReader：失败矩阵（永不抛）', () => {
       readerAccess(
         {
           tools: {
-            schemas: () => {
+            getAll: () => {
               throw new Error('注册表炸了')
             },
           },
@@ -399,7 +399,7 @@ describe('createWorkspaceUniverseReader：失败矩阵（永不抛）', () => {
   it('技能服务缺席：仍构造宇宙（skillsAvailable:false），不 warn（受支持的降级）', async () => {
     const { log, warnings } = logSink()
     const reader = createWorkspaceUniverseReader(
-      readerAccess({ tools: { schemas: () => [schema('mcp__a__x'), schema('skill')] } }, log),
+      readerAccess({ tools: { getAll: () => [schema('mcp__a__x'), schema('skill')] } }, log),
     )
 
     const universe = await reader('/ws/a')
@@ -416,7 +416,7 @@ describe('createWorkspaceUniverseReader：失败矩阵（永不抛）', () => {
     const reader = createWorkspaceUniverseReader(
       readerAccess(
         {
-          tools: { schemas: () => [schema('bash')] },
+          tools: { getAll: () => [schema('bash')] },
           skills: {
             snapshot: async () => {
               throw new Error('技能目录炸了')
@@ -444,7 +444,7 @@ describe('createWorkspaceUniverseReader：失败矩阵（永不抛）', () => {
     const reader = createWorkspaceUniverseReader({
       get: (name) =>
         name === 'tools'
-          ? { schemas: () => [schema('mcp__a__x', 'A 的工具')] }
+          ? { getAll: () => [schema('mcp__a__x', 'A 的工具')] }
           : name === 'skills'
             ? {
                 snapshot: async (options: { readonly cwd: string }) => {
@@ -560,7 +560,7 @@ describe('R15：项目级过滤与组级标注（foreignProjectMcp / source / co
 })
 
 describe('R15：reader 的 projectMcp 编排（软读 + 降级矩阵）', () => {
-  const tools = { schemas: () => [schema('mcp__figma__get_file'), schema('mcp__cb__search')] }
+  const tools = { getAll: () => [schema('mcp__figma__get_file'), schema('mcp__cb__search')] }
 
   it('projectMcp 缺席 → facts 无两键（全部组标 user），不 warn', async () => {
     const { log, warnings } = logSink()

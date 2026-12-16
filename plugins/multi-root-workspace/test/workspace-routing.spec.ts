@@ -18,8 +18,10 @@ let fixture: FixtureWorkspace
 beforeEach(async () => {
   fixture = createFixtureWorkspace('routing')
   ctx = new Context()
-  await ctx.plugin(LocalFileSystem, { cwd: fixture.workspace })
-  await ctx.plugin(MultiRootScopeService)
+  // cordis 4.2：手动 new 到 root（fiber 挂载对 root 不可见）；diffBasisMaxBytes
+  // 在 loader 路径由 schema 默认填充，手动 new 须显式传
+  new LocalFileSystem(ctx, { cwd: fixture.workspace, diffBasisMaxBytes: 10_485_760 })
+  new MultiRootScopeService(ctx)
   await mountCompat(ctx)
   writeFileSync(join(fixture.workspace, 'same.ts'), 'primary')
   writeFileSync(join(fixture.outside, 'same.ts'), 'additional')
@@ -28,8 +30,9 @@ beforeEach(async () => {
 afterEach(async () => { await ctx.fiber.dispose(); fixture.dispose() })
 
 async function lsp() {
-  await ctx.plugin(Lsp)
+  new Lsp(ctx)
   ctx.lsp.registerProvider({ id: LspProviderId('test'), extensionToLanguage: { '.ts': 'typescript' }, query: async request => ({ kind: 'hover', hover: { contents: JSON.stringify(request) } }) })
+  // wrap 型行保留 fiber 挂载：卸载恢复语义由 fiber dispose 承载，inject 从 root 注册表解析
   const fiber = await ctx.plugin(LspRouting)
   const query = (filePath: string, workspaceRoot = fixture.workspace, signal?: AbortSignal) => ctx.lsp.query({ filePath, workspaceRoot, operation: 'hover', position: { line: 0, character: 0 } }, signal)
   return { fiber, query }

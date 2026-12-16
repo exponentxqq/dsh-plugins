@@ -34,8 +34,11 @@ export const SESSION_REMOVED_EVENT = 'api-session/removed'
 export interface StoredSessionHeader {
   /** 会话 id。 */
   readonly id: string
-  /** 该会话是否为某个会话的 subagent 子会话。 */
-  readonly origin?: 'subagent'
+  /**
+   * 会话的来源分类（上游 `SessionOrigin`，0.3.0 起为三值）。
+   * 本流程的级联只认 `subagent`；`side` / `rewind` 与普通 fork 同等待遇、不级联。
+   */
+  readonly origin?: 'subagent' | 'side' | 'rewind'
   /** fork / subagent 引用的父会话 id。 */
   readonly parentSession?: string
   /** 会话创建时的工作目录（本流程不使用，保留给调用方与诊断）。 */

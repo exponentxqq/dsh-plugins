@@ -843,7 +843,7 @@ export function apply(ctx: Context, config?: SessionToolToggleConfig): void {
   //    兜底（HTTP 405）。`connection` 解析为空（宿主没有 Connection）只 warn，不抛——命令面
   //    照常可用。
   ctx.inject(['connection', 'webServer'], (scope) => {
-    const connection = scope.root.get('connection')
+    const connection = scope[symbols.root].get('connection')
     if (connection === undefined) {
       log.warn('connection 服务解析为空（宿主未提供 Connection），RPC 通道未挂载；/tools 命令面不受影响')
       return

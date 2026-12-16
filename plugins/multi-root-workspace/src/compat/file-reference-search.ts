@@ -110,7 +110,11 @@ let memoizedOutcome: Promise<LoadOutcome> | undefined
 
 /** 执行一次动态导入 + 结构探针并分类；模块级记忆化，永不 reject。 */
 function loadOutcome(): Promise<LoadOutcome> {
-  memoizedOutcome ??= import('@deepseek-ai/dsh-file-reference-local').then(
+  // 0.3.0 起 `WorkspaceFileSearch` 与三个 DEFAULT 检索常量从包根收进
+  // `src/search.ts`（包根只导出 LocalFileReferenceService）；exports map 的
+  // `./src/*` 直通子路径。本插件的支持范围恒为 0.3.x 线（SUPPORTED_DSH_RANGE），
+  // 不需要旧包根的探测回退。
+  memoizedOutcome ??= import('@deepseek-ai/dsh-file-reference-local/src/search.ts').then(
     module => {
       const api = adaptFileReferenceLocal(module)
       return api === undefined

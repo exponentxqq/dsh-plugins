@@ -182,8 +182,8 @@ interface AgentServiceScope {
     restrict(filter: { readonly deny: readonly string[] }): () => void
     /** 装一个执行期守卫，返回卸载它的 disposer。 */
     guard(guard: (execution: { readonly name: string }) => string | undefined): () => void
-    /** 某个作用域视角下的工具 schema（本层取名字与描述，**不带** parameters）。 */
-    schemas(scope?: object): readonly {
+    /** 某个作用域视角下的工具定义（本层取名字与描述，**不带** parameters）。 */
+    getAll(scope?: object): readonly {
       readonly name: string
       /** 描述原文（可缺省：上游 schema 未必声明描述）。 */
       readonly description?: string
@@ -254,9 +254,9 @@ function surfaceOf(scope: AgentServiceScope, agent: AgentLike): ScopedSurface {
     restrict: (filter) => scope.tools.restrict(filter),
     guard: (guard) => scope.tools.guard(guard),
     section: (section) => scope.systemPrompt.section(section),
-    visibleNames: () => scope.tools.schemas(agent).map((schema) => schema.name),
+    visibleNames: () => scope.tools.getAll(agent).map((schema) => schema.name),
     visibleSchemas: () =>
-      scope.tools.schemas(agent).map(({ name, description }) => ({ name, description })),
+      scope.tools.getAll(agent).map(({ name, description }) => ({ name, description })),
     sectionOrder: (name) => scope.systemPrompt.getSectionOrder(name),
   }
 }

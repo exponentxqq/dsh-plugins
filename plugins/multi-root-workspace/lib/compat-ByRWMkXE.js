@@ -14,7 +14,7 @@ import { Service } from "@deepseek-ai/cordis";
 * @module scripts/dsh-baseline
 */
 /** 当前开发与发布验证所针对的 DSH 精确版本。 */
-const DSH_BASELINE = "0.2.2-rc.5";
+const DSH_BASELINE = "0.3.0-rc.2";
 /**
 * 由基线派生软插件的可安装范围：`>=<基线> <<主>.<次+1>.0`。
 *

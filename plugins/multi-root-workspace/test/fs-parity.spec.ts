@@ -29,19 +29,20 @@ import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import { MultiRootFileSystem } from '../src/fs.ts'
 import { MultiRootScopeService } from '../src/scope.ts'
 import { mountCompat } from './support/compat.ts'
+import { disposeRoot } from './support/manual-mount.ts'
 import { createFixtureWorkspace } from './support/temp-workspace.ts'
 import { symlinkUnsupportedReason } from './support/temp-workspace.ts'
 import type { FixtureWorkspace } from './support/temp-workspace.ts'
 
 const fixtures: FixtureWorkspace[] = []
-const fibers: Array<Awaited<ReturnType<Context['plugin']>>> = []
+const contexts: Context[] = []
 
 beforeEach(() => {
   fixtures.length = 0
 })
 
 afterEach(async () => {
-  while (fibers.length > 0) await fibers.pop()?.dispose()
+  while (contexts.length > 0) await disposeRoot(contexts.pop()!)
   for (const fixture of fixtures) {
     await rm(join(tmpdir(), `dsh-mr-parity-${basename(fixture.base)}.txt`), { force: true })
     fixture.dispose()
@@ -57,16 +58,17 @@ interface Backend {
 
 async function mount(plugin: unknown, fixture: FixtureWorkspace, mode: SandboxMode, roots: readonly string[]): Promise<Backend> {
   fixtures.push(fixture)
+  // cordis 4.2：手动 new 到 root（fiber 挂载对 root 不可见）；diffBasisMaxBytes 在
+  // loader 路径由 schema 默认填充，手动 new 须显式传
   const ctx = new Context()
-  fibers.push(
-    await ctx.plugin(SessionProjectionRegistry),
-    await ctx.plugin(SandboxPolicyService, { mode, workspaceRoot: fixture.workspace }),
-  )
+  contexts.push(ctx)
+  new SessionProjectionRegistry(ctx)
+  new SandboxPolicyService(ctx, { mode, workspaceRoot: fixture.workspace })
   if (plugin === MultiRootFileSystem) {
-    fibers.push(await ctx.plugin(MultiRootScopeService))
+    new MultiRootScopeService(ctx)
     await mountCompat(ctx)
   }
-  fibers.push(await ctx.plugin(plugin as never, { cwd: fixture.workspace }))
+  new (plugin as new (ctx: Context, config: { cwd: string; diffBasisMaxBytes: number }) => FileSystem)(ctx, { cwd: fixture.workspace, diffBasisMaxBytes: 10_485_760 })
   if (plugin === MultiRootFileSystem) {
     ctx.multiRootScope.setAdditionalRoots(fixture.workspace, roots.map((path, index) => ({ id: `root-${index}`, path, recordedPath: canonicalPath(path) })))
   }
@@ -318,12 +320,13 @@ describe('configuration compatibility', () => {
     expect(configured.config.diffBasisMaxBytes).toBeGreaterThan(0)
 
     const ctx = new Context()
-    fibers.push(
-      await ctx.plugin(SessionProjectionRegistry),
-      await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: fixture.workspace }),
-      await ctx.plugin(MultiRootScopeService),
-    )
+    contexts.push(ctx)
+    new SessionProjectionRegistry(ctx)
+    new SandboxPolicyService(ctx, { mode: 'workspace-write', workspaceRoot: fixture.workspace })
+    new MultiRootScopeService(ctx)
     await mountCompat(ctx)
-    await expect(ctx.plugin(MultiRootFileSystem, { cwd: fixture.workspace, diffBasisMaxBytes: 0 })).rejects.toThrow()
+    // 构造体同步校验（fiber 路径下加载失败同样 reject）：非正的 diff 上限被拒
+    expect(() => new MultiRootFileSystem(ctx, { cwd: fixture.workspace, diffBasisMaxBytes: 0 })).toThrow()
+    await disposeRoot(ctx)
   })
 })
