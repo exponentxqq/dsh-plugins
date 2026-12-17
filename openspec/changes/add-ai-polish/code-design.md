@@ -38,7 +38,7 @@
 | `plugins/ai-polish/src/client/SettingsSection.tsx` + `settings.module.css` | 新建 | `settings.section` entry 组件：订阅 `ConfigForm<AiPolishSettings>`（`useSyncExternalStore`）；7 项表单（enabled / provider / model / prompt / reasoningEffort / inputCharLimit / outputCharLimit）；路由与档位选项经 RPC 懒加载；只读 / 加载 / 不可用 / 写入失败态；提示词留空含义、内置提示词预览；写操作走 `form.set` / `form.mutate`。 |
 | `plugins/ai-polish/src/client/locales.ts` | 新建 | `NS = 'aiPolish'`，`zh` canonical + `en satisfies Record<Key, string>`，`LocaleNamespaceMap` 增补 `aiPolish: Key`；覆盖触发按钮、禁用原因、面板、错误码、设置页全部文案。 |
 | `plugins/ai-polish/test/*` | 新建 / 改写 | `test/smoke.test.ts`（生成器模板改写为最终入口与产物断言）、`test/contract.test.ts`、`test/config.test.ts`、`test/prompt.test.ts`、`test/routes.test.ts`、`test/polish.test.ts`、`test/rpc.test.ts`、`test/host-entry.test.ts`、`test/client-api.test.ts`、`test/client-store.test.ts`、`test/trigger-button.test.tsx`、`test/compare-panel.test.tsx`、`test/settings-section.test.tsx`、`test/locale-parity.test.ts`、`test/client-apply.test.ts`、`test/stubs/ui-primitives.tsx`（生成器）。 |
-| `plugins/ai-polish/README.md` | 新建（生成器）+ 重写 | 必备节：`## 定位`（含 `端性：双端`）、`## 配置`（7 项 + 默认值 + 空值语义）、`## 安装到 profile`、`## 构建与测试`、`## 双端结构`、`## 结构`、`## 许可`；冒烟后追加 `验证证据：[…](artifacts/…md)——结论：…` 行（文案扫描门禁的固定文法）。 |
+| `plugins/ai-polish/README.md` | 新建（生成器）+ 重写 | 必备节：`## 定位`（含 `端性：双端`）、`## 配置`（7 项 + 默认值 + 空值语义）、`## 安装到 profile`、`## 构建与测试`、`## 双端结构`、`## 结构`、`## 许可`；冒烟后追加验证证据行（文法：`验证证据：`＋方括号标题＋指向 `artifacts/` 下冒烟文档的圆括号相对链接＋`——结论：`＋一句话；文案扫描门禁的固定文法，落点 `artifacts/ai-polish-smoke.md`）。 |
 | `plugins/ai-polish/artifacts/ai-polish-smoke.md` | 新建 | 真机冒烟证据（触发 / 对比 / 采纳 / 防覆盖 / 失败保原文 / 设置 7 项 / 禁用态 / locale / `--dump-config` exit 0 / better-input 移除断言），结论一句话。 |
 | `plugins/ai-polish/lib/index.js`、`lib/client.js` | 构建产物（随仓库提交） | 由 `pnpm build` 生成，不手改；宿主半自包含、浏览器半 ModuleLoader 壳；`release` 时递归重建。 |
 
@@ -383,7 +383,7 @@ export function apply(ctx: Context, config: AiPolishPluginConfig): void
 | `conversation.input.dock`（list/session，owner `InputZone`） | `ai-polish-panel` | 30 | `aiPolish` | `{ controller }` | `ComparePanel` |
 | `settings.section`（list/root，owner `{ close }`） | `ai-polish` | 70 | `aiPolish` | `{ resolveForm, resolveClient: () => ctx.get('connection') ? createPolishClient(...) : undefined }` | `SettingsSection` |
 
-注册形态（同 web-ux / session-tool-toggle 软注册纪律）：每个 `ctx.slots.inject(slot, () => { try { return ctx.slots.register({ name, id, order, locale, label?, inject }, Component) } catch (error) { ctx.logger?.warn(...); return () => {} } })`；一个槽位失败不影响另外两个；注册全在 `apply` 内、清理由 cordis effect 负责。`ctx.effect(() => ctx.locale.register(NS, { zh, en }))` 先于槽位注册。`connection` 与 `configForms` 不进 client `inject` 硬依赖，均在动作/渲染时 `ctx.get()` 现取（web-ux `index.ts:75,132-168`、session-tool-toggle `client/index.ts:96` 先例）。
+注册形态（同 web-ux / session-tool-toggle 软注册纪律）：每个 `ctx.slots.inject(slot, () => { try { return ctx.slots.register({ name, id, order, locale, label?, inject }, Component) } catch (error) { ctx.logger?.warn(...); return () => {} } })`；一个槽位失败不影响另外两个；注册全在 `apply` 内、清理由 cordis effect 负责。`ctx.effect(() => ctx.locale.register(NS, { zh, en }))` 先于槽位注册。`connection` 与 `configForms` 不进 client `inject` 硬依赖，均在动作/渲染时 `ctx.get()` 现取（web-ux `index.ts:75,132-168`、session-tool-toggle `client/index.ts:96` 先例）。`settings.section` 注册必带 `label: () => t('settings.section.label')`（`t = ctx.locale.bind(NS)` 于 `apply` 内先取，thunk 每次导航投影现取、locale 切换无需重注册）——该槽位 owner（dsh-client-ui-settings 导航行）以 `resolveSlotLabel` 消费 label、缺省即空串无名行；`conversation.input.right` / `conversation.input.dock` 的 owner 直接 `renderSlot` 渲染组件、不消费 label，不带（R4）。
 
 ```ts
 // src/client/api.ts
@@ -482,6 +482,12 @@ export type SettingsSectionProps = PropsRuntime<'settings.section'>
 
 组门禁：`pnpm --filter dsh-plugin-ai-polish lint` 与 `node -e` 断言；此组为后续组的前置，不与后续组并行。
 
+**G1 终形态（2026-12-16 执行完毕）**：
+- 验证句全过：`pnpm install` exit 0（首装因 optional 大包 `@deepseek-ai/libreoffice-kit-linux-x64-glibc@0.2.4`（104MB tarball）网络超时，`--fetch-timeout=900000 --fetch-retries=5` 重试成功，后续组复装无需特殊参数）；manifest 断言（inject 含 `@deepseek-ai/dsh-client-ui-session`、devDeps `@deepseek-ai/schemastery` 且无裸名 `schemastery`、含 `@testing-library/react`）；patch 裸包名行 =1；`cjsRequireShim` 零残留；`tsc --noEmit -p tsconfig.client.json` exit 0；lint 0 warnings 0 errors；`node scripts/gen-plugin.mjs --check` exit 0（7 软插件全绿）。
+- **A5 定案（G3 读值路径）**：`@deepseek-ai/dsh-client-config` 与 `@deepseek-ai/dsh-client-ui-settings`（ConfigForm 类型出口）均不可解析——`catalogs.dsh` 无该二条目、`@deepseek-ai/dsh` 主包无 ConfigForm re-export、全仓 `plugins/` 零 import 先例。**G3 走 configForms fail-closed + 本地结构类型**（A5「不可解析则 fail-closed」分支的延长线，不动 `pnpm-workspace.yaml`），G5 真机冒烟兜底（依据与连锁面见 tasks.md 附录 R1）。
+- `build.mjs` 终形态：仅 `cssClassPrefix: 'aip'`（A7 删 `cjsRequireShim`，实测无 `__require` 出现）。
+- `files` 终形态：`["cordis.patch.yml","lib/**/*.js","src"]`——① 中 `lib/**/*.d.ts` 为笔误：dtsOwned（拥有 `exports` 类型出口，唯一先例 workspace-config）才声明该 glob（判定依据 `scripts/gen-plugin.mjs:669`，见 tasks.md 附录 R2）。
+
 ### G2 宿主半实现与测试（6 个任务，可并行；文件互斥）
 
 | 任务 | 写入文件 | 实现要点 | 验证（具体命令/断言） |
@@ -494,6 +500,13 @@ export type SettingsSectionProps = PropsRuntime<'settings.section'>
 | 2.6 共享测试与产物冒烟 | `test/config.test.ts`、`test/contract.test.ts`、`test/smoke.test.ts` | `config.test.ts`：Config 的 7 个键与 `SETTINGS_KEYS` 完全相等且各节点带 volatile 标记（按 schema JSON/元数据断言）；`contract.test.ts`：失败码表、默认值、parser 正反例、端点/槽位 id 常量；`smoke.test.ts` 改断言最终 `name='ai-polish'`、`inject=['llm']`、`apply` 函数、`hostSelfContainmentIssues([])`、`loaderShellIssues`（按 `dsh.client` 分支）；需在 `pnpm build` 后跑。 | `pnpm --filter dsh-plugin-ai-polish build` 后 `pnpm --filter dsh-plugin-ai-polish exec vitest run test/config.test.ts test/contract.test.ts test/smoke.test.ts` 通过；断言 `lib/index.js` 自包含、`lib/client.js` 含 ModuleLoader 壳。 |
 
 G2 组门禁（组内任务合并后）：`pnpm --filter dsh-plugin-ai-polish build && pnpm --filter dsh-plugin-ai-polish exec tsc -p tsconfig.host.json --pretty false && pnpm --filter dsh-plugin-ai-polish test` 退出 0。
+
+**G2 终形态（2026-12-16 执行完毕）**：
+- 六任务全过（T2.1–T2.6，均 ROUTE-ACK）；组门禁 lead 复验：build exit 0、tsc host exit 0、test 8 文件 184 用例全过（prompt 6 / routes 10 / polish 29 / rpc 21 / host-entry 14 / config 18 / contract 83 / smoke 3）、lint 0/0。产物：`lib/index.js`（122KB，自包含，含 `/ai-polish` 通道）+ `lib/client.js`（1.2KB，ModuleLoader 壳 `window.__ModuleLoader__.load({ id: "dsh-plugin-ai-polish", ... })`）。
+- **接口归属实测**：`PolishFailure` 落 `src/host/ports.ts`（lead 裁决：避免 T2.3 对不存在文件的前置依赖；`polish.ts` import 并 re-export）；`ports.ts` 不导入未使用的 `ReasoningEffortId`（polish.ts 按需直接从 `@deepseek-ai/dsh-llm` import）。
+- **A4 落地确认**：`resolvePolishRoute` 保留 ③3.3 形参 `llm` 但不查询目录（`void llm`）；`runPolish` 十步第 3 步的「首条可用路由」第三级未实现（调 `resolvePolishRoute`，配置成对 → defaultSelection → `no-route`）——③3.3 十步第 3 步与 ⑤ G2 表 2.2 行的第三级回落文字均为被 A4/R10 推翻的旧值，以 tasks.md 为准。
+- **软挂载语义实测**（T2.5）：区分「服务不提供（cordis 不调注入回调，静默）」与「服务存在但解析为 undefined（回调内 `ctx.logger?.warn` 一条不挂通道）」两种缺连接形态；通道 disposer 经注入回调返回值交还 cordis（同 web-ux 先例），`apply` 返回 void。`readAgentDefaultModel` 对 `ctx.get('agentDefaultModel')` 结构式软读（空串 provider/model 也按 undefined 处理，防击穿 RouteList 非空校验）。
+- 波次实录：组内按依赖分四波（2.1+2.2 → 2.3+2.6 → 2.4 → 2.5 → 2.6 续话收 smoke）——「组内可并行」受接口依赖约束（2.3←2.1/2.2、2.4←2.3、2.5←2.4、2.6(smoke)←2.5），跨文件 import 以组末合并门禁为准的契约兑现。
 
 ### G3 浏览器半实现与测试（7 个任务，可并行；文件互斥）
 
@@ -509,6 +522,15 @@ G2 组门禁（组内任务合并后）：`pnpm --filter dsh-plugin-ai-polish bu
 
 G3 组门禁（合并后）：`pnpm --filter dsh-plugin-ai-polish verify:all` 退出 0（lint + typecheck 双段 + build + test）。
 
+**G3 终形态（2026-12-16 执行完毕）**：
+- 七任务全过（均 ROUTE-ACK）；组门禁 lead 复验：`verify:all` exit 0——lint 0/0、tsc host + tsc client 双段 0、build 0、**15 测试文件 319 用例全过**（宿主 8 件 184 + client 7 件 135：locale-parity 8 / client-api 41 / client-store 17 / settings-section 24 / trigger-button 14 / compare-panel 19 / client-apply 12）。
+- **R2 完整语义实录**：触发侧 `occurrences>0` 与 `phase!=='plain'` 双放开（含引用/已认领命令草稿保持可点击）——tasks.md 3.4、code-design R2 处置行、spec.md 三方权威一致；③3.4 L446 门禁列表中该两项为被 R2 推翻的旧值（lead 派发提示曾错抄 phase 旧值，子代理按落档权威正确识别并上浮）。采纳侧：`occurrences>0` 显示 `panel.referenceWarning`（{count}）、`phase!=='plain'` 显示 `panel.commandWarning`，有风险时首次「采纳」仅进入确认步骤、确认后 `setDraft(result)` 恰一次并降级纯文本；stale 采纳禁用；不调 `persistDraft`。
+- **A4 连锁落地（lead 裁决）**：`PolishClient.polish` 返回完整 `PolishResult`（text/provider/model，③3.4 的 `Promise<string>` 为未同步旧值）→ store ready 态增 `route:{provider,model}` → ComparePanel 元信息条恒从 `state.route` 渲染 `panel.route`；被否方案：可选 `resolveRouteInfo` 注入面（数据源在 controller 内部、装配层无法提供）。
+- **R1 落地**：`src/client/form.ts`（`ConfigFormLike<T>`，`status`/`writable` 在 `getSnapshot()` 快照中，`set`/`mutate` 返回 `boolean | Promise<boolean>`）；组件消费 fail-closed（status 非 ready → 空态/禁用 + `trigger.disabled.config`）。SlotMap 增补模式：TriggerButton/SettingsSection 文件内本地 `declare module`；`conversation.input.dock` 座位声明来自上游 `@deepseek-ai/dsh-client-ui-conversation/client`（无本地 declare）；client/index.ts 装配零重复 declare。
+- T3.6 两实现选择 lead 认可：provider 切换清零 model 回「跟随默认」（不自动选首模型）、prompt 本地 draft 失焦提交（与数字控件一致）。
+- 波次实录：3.1+3.2 → 3.3+3.6 → 3.4+3.5 → 3.7——依赖约束（3.3←3.2、3.6←3.1/3.2、3.4/3.5←3.1/3.3、3.7←全部）；A4 连锁由 T3.5 续话扩权完成（api/store/两测试 + settings 假返回同步）。
+- **审阅缺陷修复（G5 呈证后用户反馈，T3.7 续话）**：设置导航「AI 润色」项仅 icon 无文字——③3.4 `label?` 可选表述下 T3.7 漏装配 `settings.section` 的 label（owner 导航行 `resolveSlotLabel` 缺省空串，R4）。补 `const t = ctx.locale.bind(NS)` + `label: () => t('settings.section.label')` thunk（workspace-config `client/index.ts:99,144` 先例），client-apply 测试同步断言（thunk 求值＝`AI 润色`、`bindCalls` 记录 NS、另两槽位不带 label——owner 不消费）。复验：15 件 319 用例全过 + 重建 `lib/client.js` 强刷页面后真机导航按钮可访问名「AI 润色」、分节 7 项完整（smoke 第 13 条）；client 半纯页面刷新即生效，无需重启 profile。
+
 ### G4 文档与索引（4 个任务，可并行；文件互斥）
 
 | 任务 | 写入文件 | 实现要点 | 验证（具体命令/断言） |
@@ -520,11 +542,23 @@ G3 组门禁（合并后）：`pnpm --filter dsh-plugin-ai-polish verify:all` �
 
 G4 组门禁（合并后）：`pnpm docs:check` 退出 0。
 
+**G4 终形态（2026-12-16 执行完毕）**：
+- 四任务真并行全过（均 ROUTE-ACK，无写冲突——文件互斥兑现）；组门禁 lead 复验：`pnpm docs:check` 全套 exit 0（仓级 0 errors + 递归 0/0）。
+- **code-design 占位链接红项（lead 工件维护）**：L41 与 5.1 行的「验证证据＋方括号标题＋圆括号 artifacts 相对链接」示例文法（原写法把方括号与圆括号按 Markdown 链接语法并列在行内代码里）自落档提交 1b745fb 起即被 docs 检查器判为断链（链接检查覆盖 openspec 面，`noScanPaths` 仅豁免裸 ADR 等项；检查器只剥离围栏代码块、不剥离行内代码），G4 组门禁时暴露——已改写为非链接语法的纯文字文法描述（语义不变、不虚构证据）。
+- T4.1 初版注释占位内含真链接 `artifacts/ai-polish-smoke.md`（G5 才落盘）致在途中间态断链，其自检发现后自愈为纯文字注释——并行核对的时点抖动已留痕，终态零残留。
+- 计数同步事实（三文件一致）：七个→八个插件、除 multi-root 外六个→七个软插件、三个→四个双端插件（测试接线）、AGENTS 基线段「根 + 八个插件」；四包矩阵段逐字未动；ai-polish 独立双端、不属矩阵、不贡献 `workspace-config.section` 的澄清在根 README 一览行 + AGENTS 矩阵段 + 插件 README「与其他插件的关系」三处落位。
+- **交接项**：G5 真机冒烟后把插件 README L173 的 HTML 注释占位替换为合法证据行（指向 `artifacts/ai-polish-smoke.md`）；docs/README 的 artifacts 索引行同批补；G6 发布后按实际 tag 更新 README 安装节的 `<tag>` 占位。
+
 ### G5 验证与真机冒烟（1 个任务，串行）
 
 | 任务 | 写入文件 / 操作 | 实现要点 | 验证（具体命令/断言） |
 | --- | --- | --- | --- |
-| 5.1 全量门禁 + link 安装 + 真机冒烟 + 证据落档 | `plugins/ai-polish/artifacts/ai-polish-smoke.md`、`plugins/ai-polish/README.md`（追加证据行）、`docs/README.md`（artifacts 索引行）；profile 文件由 `dsh plugin add` 临时改写（G7 再接 tag） | ① 仓级门禁：`pnpm --filter dsh-plugin-ai-polish verify:all`、`pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm docs:check`、`pnpm spec:check`、`pnpm dsh:check`；② 本地 link 安装：`docker exec dsh dsh plugin --profile web add /home/xuqinqin/develop/person/dsh-plugins/plugins/ai-polish`；`docker exec dsh dsh --profile web --dump-config` 必须 exit 0；③ 打开已登录 Web GUI（必要时 `cd ~/develop/docker && docker compose restart dsh` 并刷新页面），实测：输入框右侧「润色」按钮、设置页「AI 润色」7 项、设置关闭 enabled 后按钮消失、输入草稿→润色→对比→采纳写回、请求中编辑草稿→结果 stale 且不覆盖、无路由/失败时保留原文、en/zh 文案切换、设置上下限生效；④ 把冒烟结论写入 artifacts，并在 README 追加合法证据行（`验证证据：[...](artifacts/...md)——结论：...`），docs/README 增补 artifacts 行。 | 门禁命令全部 `echo $?` = 0；`docker exec dsh dsh --profile web --dump-config >/dev/null; echo $?` = 0；`grep -n 'ai-polish' /home/docker/.dsh/profiles/web/package.json` 同时命中 `bundles` 与 `dependencies`；浏览器断言逐项记录（每条注明实际观测）；`pnpm docs:check` 通过（证据行符合正则且文件存在）。若浏览器登录不可用，必须把该缺口写入 artifacts 与最终汇报，不能以「工作正常」代替。 |
+| 5.1 全量门禁 + link 安装 + 真机冒烟 + 证据落档 | `plugins/ai-polish/artifacts/ai-polish-smoke.md`、`plugins/ai-polish/README.md`（追加证据行）、`docs/README.md`（artifacts 索引行）；profile 文件由 `dsh plugin add` 临时改写（G7 再接 tag） | ① 仓级门禁：`pnpm --filter dsh-plugin-ai-polish verify:all`、`pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm docs:check`、`pnpm spec:check`、`pnpm dsh:check`；② 本地 link 安装：`docker exec dsh dsh plugin --profile web add /home/xuqinqin/develop/person/dsh-plugins/plugins/ai-polish`；`docker exec dsh dsh --profile web --dump-config` 必须 exit 0；③ 打开已登录 Web GUI（必要时 `cd ~/develop/docker && docker compose restart dsh` 并刷新页面），实测：输入框右侧「润色」按钮、设置页「AI 润色」7 项、设置关闭 enabled 后按钮消失、输入草稿→润色→对比→采纳写回、请求中编辑草稿→结果 stale 且不覆盖、无路由/失败时保留原文、en/zh 文案切换、设置上下限生效；④ 把冒烟结论写入 artifacts，并在 README 追加合法证据行（文法：`验证证据：`＋方括号标题＋指向 `artifacts/` 下冒烟文档的圆括号相对链接＋`——结论：`＋一句话），docs/README 增补 artifacts 行。 | 门禁命令全部 `echo $?` = 0；`docker exec dsh dsh --profile web --dump-config >/dev/null; echo $?` = 0；`grep -n 'ai-polish' /home/docker/.dsh/profiles/web/package.json` 同时命中 `bundles` 与 `dependencies`；浏览器断言逐项记录（每条注明实际观测）；`pnpm docs:check` 通过（证据行符合正则且文件存在）。若浏览器登录不可用，必须把该缺口写入 artifacts 与最终汇报，不能以「工作正常」代替。 |
+
+**G5 终形态（2026-12-17 执行完毕）**：
+- 分段实录：段 A（apply-5-1）仓级门禁七连全绿——docs:check 一度红项系 lead 在 G4 终形态块自引了占位链接文法（检查器不剥离行内代码），lead 修正后全绿；段 B（lead）link 安装 exit 0 + `--dump-config` exit 0 + profile 双命中 + `plugin list` 指纹（`pnpm.overrides`/`patchedDependencies` 复核保留）；段 C（lead 亲测）真机 12 项矩阵。
+- 硬停实录：①R3 门槛提前至 link 前，用户授权 lead 代提交 dotfiles 既有升级三文件（`fc94ac8`）；②profile 重启（用户执行）。
+- 真机结论：10 PASS + 2 PARTIAL（「失败保原文」「R2 含引用警告」由单测层完整覆盖、真机层有 stale 防覆盖佐证，如实留痕于 `plugins/ai-polish/artifacts/ai-polish-smoke.md`）；A4 路由条真机双证（defaultSelection 回落 `zcode-plan/glm-5.3`、配置成对 `deepseek-official/deepseek-flash`）；A6 设置恢复默认（dotfiles 配置块值=默认）；证据行 + docs artifacts 索引落档后 `pnpm docs:check` 全套 exit 0。
 
 ### G6 发布并推送 tag（1 个任务，串行；推远程需用户授权）
 

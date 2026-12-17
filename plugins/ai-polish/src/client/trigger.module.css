@@ -1,0 +1,57 @@
+/*
+ * AI 润色触发按钮（conversation.input.right）的 ghost pill 样式。
+ *
+ * 颜色走宿主 --dsw-alias-* 设计令牌并带静态兜底（令牌改名时退化成可读的深浅灰）；
+ * 类名由 build-kit 的 cssModulesPlugin 重写为 `aip_<local>_<hash>`。
+ */
+
+.trigger {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--dsw-alias-label-secondary, #545557);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.trigger:hover:not([aria-disabled='true']) {
+  color: var(--dsw-alias-label-primary, currentColor);
+  background: var(--dsw-alias-bg-hover, rgb(0 0 0 / 5%));
+}
+
+.trigger:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary, #5686fe);
+  outline-offset: 1px;
+}
+
+.disabled {
+  color: var(--dsw-alias-label-tertiary, #7f8287);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.label {
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger {
+    transition: none;
+  }
+}

@@ -4,7 +4,7 @@
 
 ## 仓库入口
 
-- [`README.md`](../README.md) —— 仓库说明：安装、构建授权、常用命令与七个插件一览。
+- [`README.md`](../README.md) —— 仓库说明：安装、构建授权、常用命令与八个插件一览。
 - [`AGENTS.md`](../AGENTS.md) —— 仓库约定：目录结构、插件结构约定、DSH 基线、开发与验证命令、发布流程。
 
 ## 文档区（`docs/`）
@@ -26,6 +26,8 @@
 - [`dsh-plugin-project-mcp`](../plugins/project-mcp/README.md) —— host-only：项目级 MCP 服务器的发现与按工作区隔离。
 - [`dsh-plugin-user-commands`](../plugins/user-commands/README.md) —— host-only：markdown 定义的用户斜杠命令。
 - [`dsh-plugin-zcode-plan`](../plugins/zcode-plan/README.md) —— host-only：bigmodel GLM Coding Plan 的 ZCode 折扣凭证桥接。
+- [`dsh-plugin-ai-polish`](../plugins/ai-polish/README.md) —— 双端：输入区 AI 润色（原文 / 结果对比、采纳写回与 7 项设置）。
+- [`plugins/ai-polish/artifacts/`](../plugins/ai-polish/artifacts/ai-polish-smoke.md) —— ai-polish 真机冒烟证据。
 
 ## 证据与产物（`artifacts/`）
 

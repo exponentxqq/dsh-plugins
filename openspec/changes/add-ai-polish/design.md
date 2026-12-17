@@ -35,6 +35,8 @@
 | D10 | 路由优先级：配置成对 → `agentDefaultModel.currentSelection()` → `no-route`（**无第三级目录回落**，质疑修正 A4；better-input 空路由直接抛错先例） | 「首个可用路由」回落（目录顺序的隐式选择，草稿静默发往用户未选的提供商且无透明度） |
 | D11 | 发布与移除（R1/R3 裁决）：`v1.8.0`（tag 不可变，新插件必须新 tag；semver 新增能力取 minor）；dotfiles profile 变更与既有 0.3.0-rc.2 升级未提交改动**分开提交** | 不升版本（v1.7.0 已指向旧提交，release 拒重复 tag）；混提交（回滚粒度粗） |
 
+**执行环境**：直用主工作区。布局：根仓 `/home/xuqinqin/develop/person/dsh-plugins` @ `feature/add-ai-polish`（主检出即执行检出）；子仓 dotfiles `/home/xuqinqin/develop/dotfiles` @ `master`（G7 触达，既有 3 个未提交升级改动按 D11 分开提交错开）；装配：复用主检出既有完整 `pnpm install` 装配；装载指纹：`docker exec dsh dsh plugin --profile web list` 出现 `dsh-plugin-ai-polish` 且 `docker exec dsh dsh --profile web --dump-config` 可装配 `ai-polish` 命名空间配置；创建于 2026-12-16
+
 **触达面清单**（逐文件与关键改动点见 `code-design.md` ①，共 35 项）：根仓 `plugins/ai-polish/`（manifest/patch/build/tsconfig/`src/contract.ts`/`src/config.ts`/宿主入口+host 五模块/client 七模块+三 CSS module/15 测试文件/README/artifacts/lib 产物）+ 根仓既有（`README.md`、`AGENTS.md`、`docs/README.md`、`pnpm-lock.yaml`）；子仓 dotfiles `dsh/profiles/web/{package.json,pnpm-lock.yaml,cordis.patch.yml}`；容器 profile（`dsh plugin add/remove` 驱动，不手改 `node_modules/`）。
 
 **接口与数据形状**（完整签名见 `code-design.md` ③）：`CHANNEL='/ai-polish'`、三端点、`SLOT_IDS/SLOT_ORDERS`、7 配置键与默认值（12000/24000）、11 个稳定失败码、`RouteOption/RouteList/EffortOption/EffortsResult/PolishRequest/PolishResult{text,provider,model}` 与手写 parser；宿主 `runPolish(ports, request, signal)` 十步执行序；client `PolishController` 状态机（idle/loading/ready/error + `originalRev` 防覆盖）与三槽位注册表。

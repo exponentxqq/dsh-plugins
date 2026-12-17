@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.plugin.base.json",
+  "include": [
+    "src/client",
+    "src/contract.ts",
+    "src/css-modules.d.ts",
+    "test/**/*.test.tsx",
+    "test/stubs/**/*.tsx",
+    "test/client-api.test.ts",
+    "test/client-apply.test.ts",
+    "test/client-store.test.ts",
+    "test/locale-parity.test.ts"
+  ]
+}

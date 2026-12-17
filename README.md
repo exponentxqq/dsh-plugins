@@ -7,7 +7,7 @@
 ```
 pnpm-workspace.yaml   # workspace 定义（packages: plugins/* + 五个显式 tooling 包）、构建白名单与发布年龄豁免
 package.json          # workspace 根：pnpm 版本 pin（packageManager / volta）与递归脚本
-tsconfig.plugin.base.json  # 除 multi-root 外的六个插件共用的根编译基准（各包 tsconfig 只 extends 它）
+tsconfig.plugin.base.json  # 除 multi-root 外的七个软插件共用的根编译基准（各包 tsconfig 只 extends 它）
 tooling/build-kit/    # 构建期骨架：esbuild 宿主半 / 浏览器半 / CSS modules / 产物守卫（薄 build.mjs 的唯一实现）
 tooling/host-kit/     # 运行期共享内核：归属判定 / 目录监听 / 触发器 / 根枚举 / 日志（被 esbuild 内联进各包产物）
 tooling/client-kit/   # client 半共享运行时函数：当前会话探测 + 会话 updatedAt 投影（TS 源消费 + 构建期内联，双轨解析同 host-kit）
@@ -45,11 +45,11 @@ pnpm dsh:upgrade <version> [--probe]   # 根级升级：重指 DSH pin / 全部�
 pnpm release <version>  # 发布：dsh:check → 同步版本 → 重建产物 → 提交 → 打 tag v<version>（详见「发布与版本」）
 ```
 
-测试接线：三个双端插件（session-tool-toggle / web-ux / workspace-config）与 `templates/default/` 的 `vitest.config.ts` 都是 3 行薄声明——只从 `@dsh-plugins/test-kit/vitest` 取 `defineWebTestConfig` 并传 `root: import.meta.dirname`；include 双面（`.test.ts` / `.test.tsx`）与 primitives alias 接缝等配置知识在 [`tooling/test-kit/README.md`](tooling/test-kit/README.md)，`pnpm dsh:check` 的 AR8 门禁守住唯一 import 源。
+测试接线：四个双端插件（ai-polish / session-tool-toggle / web-ux / workspace-config）与 `templates/default/` 的 `vitest.config.ts` 都是 3 行薄声明——只从 `@dsh-plugins/test-kit/vitest` 取 `defineWebTestConfig` 并传 `root: import.meta.dirname`；include 双面（`.test.ts` / `.test.tsx`）与 primitives alias 接缝等配置知识在 [`tooling/test-kit/README.md`](tooling/test-kit/README.md)，`pnpm dsh:check` 的 AR8 门禁守住唯一 import 源。
 
 新增插件 = `pnpm gen:plugin <name> --kind host-only|dual [--template <name>]` 从 `templates/default/` 生成骨架（默认模板 `default`，多模板约定见 [`templates/README.md`](templates/README.md)；薄 `build.mjs`、extends 根基准的 tsconfig、`catalog:` 依赖、冒烟测试与 bundle patch），再按生成器打印的 5 步命令安装与验证；生成物开箱通过 lint / typecheck / build / test 与 `pnpm dsh:check`，模板素材本身不是包（件套表见 [`templates/default/README.md`](templates/default/README.md)）。
 
-当前 DSH 开发基线由 `scripts/dsh-baseline.mjs` 单点声明（当前值看 `pnpm dsh:check` 首行）：全部七个插件（含 multi-root）的 `engines.dsh` / DSH peer 统一按基线派生软范围（`>=<基线> <<主>.<次+1>.0`）；multi-root 运行时门（`plugins/multi-root-workspace/src/compat/dsh-version.ts` 的 `DSH_BASELINE`）直接 import 该单源（构建期内联，仓内无第二份字面量，`pnpm dsh:check` 第 10 项守），提升基线 = 改该常量后跑 `pnpm dsh:upgrade`。Node 工具链由根 `package.json#volta.node` 固定（与 dsh 运行时同版本；CI 用 `node-version-file` 从它派生、`pnpm dsh:check` 守单源），`engines` 声明更宽的支持面。升级流程见 [multi-root 开发工作流](plugins/multi-root-workspace/docs/development/plugin-development-workflow.md)。升级流程见 [multi-root 开发工作流](plugins/multi-root-workspace/docs/development/plugin-development-workflow.md)。
+当前 DSH 开发基线由 `scripts/dsh-baseline.mjs` 单点声明（当前值看 `pnpm dsh:check` 首行）：全部八个插件（含 multi-root）的 `engines.dsh` / DSH peer 统一按基线派生软范围（`>=<基线> <<主>.<次+1>.0`）；multi-root 运行时门（`plugins/multi-root-workspace/src/compat/dsh-version.ts` 的 `DSH_BASELINE`）直接 import 该单源（构建期内联，仓内无第二份字面量，`pnpm dsh:check` 第 10 项守），提升基线 = 改该常量后跑 `pnpm dsh:upgrade`。Node 工具链由根 `package.json#volta.node` 固定（与 dsh 运行时同版本；CI 用 `node-version-file` 从它派生、`pnpm dsh:check` 守单源），`engines` 声明更宽的支持面。升级流程见 [multi-root 开发工作流](plugins/multi-root-workspace/docs/development/plugin-development-workflow.md)。升级流程见 [multi-root 开发工作流](plugins/multi-root-workspace/docs/development/plugin-development-workflow.md)。
 
 只跑单个插件：`pnpm --filter <包名> <脚本>`，例如 `pnpm --filter dsh-plugin-multi-root-workspace verify:all`（含 lint / 兼容门 / typecheck / build / 内核探测 / 单测 / 冒烟）。冒烟不依赖已启动的 dsh 服务（零容器、零真实凭证）：只需 `pnpm install` 后的 devDependency dsh CLI——journey 用本机 OpenAI 兼容假端点 + 隔离 scratch `$DSH_HOME`。
 
@@ -102,6 +102,7 @@ git push origin main --tags   # 3. push（容器已挂载宿主 ~/.ssh，可直�
 | [`dsh-plugin-user-commands`](plugins/user-commands/README.md) | 用户自定义斜杠命令（host-only，任何 profile 可单独安装）：`.md` 文件即命令，正文即 prompt 模板；三层来源（内置 / `$DSH_HOME/commands/` / 各工作区根 `.dsh/commands/`）按层遮蔽、会话级隔离、热刷新、`/commands-reload` 兜底，并内置 `/init`（生成或合并更新主根 `AGENTS.md`）与宿主侧只读的 `/inventory`（列出本会话实际可见的 MCP 服务器与可用 skill，零模型消息）。 |
 | [`dsh-plugin-session-tool-toggle`](plugins/session-tool-toggle/README.md) | 会话级工具面开关（双端）：在单个会话内关掉不需要的工具面——`mcp:<server>` 整组（工具 schema 与服务器指令段一并移除）、`mcp:<server>::<tool>` 单工具与尾部通配（仅移除 schema）、`tool:<name>` 内置工具（硬保护名单拒关）、`skill:<name>` 技能级开关（只对模型隐身：模型技能目录与 `skill` 工具加载一并移除，用户 `/name` 调用保留，不进工具掩码），下一次模型步骤生效，`tools.restrict` 掩码 + dispatch guard 双层强制；入口为 `/tools` 命令面与会话头部工具区的 Web 面板（共用同一状态与同一持久化，通道 `/session-tool-toggle`），用户级默认档在 `$DSH_HOME/session-tool-toggle/defaults.json`、工作区级默认档在 `$DSH_HOME/session-tool-toggle/workspaces.json`（按工作区规范路径为键），新会话按两者并集播种且只在会话创建时快照、不追溯；宿主半任何 profile 可装，无 Web 组合时命令面独立可用。 |
 | [`dsh-plugin-zcode-plan`](plugins/zcode-plan/README.md) | bigmodel.cn GLM Coding Plan 的 ZCode 折扣桥接（host-only，任何 profile 可单独安装）：`/zcode-plan` 五子命令（login / logout / status / route / refresh），org/project 必填；profile 层注册 `llm-pi-ai.providers['zcode-plan']`，不改 `agent-default-model`。折扣 = 凭证链（usageScene=1 Key + clientType=zcode 换发的 PAT）**+ 官方客户端请求签名体系**（get_sign_key 握手 → 账户私钥 → 每请求 Ed25519 签名 + PoW，零官方机密）；实测签名刻度 0.952 vs 无签名 1.543（比值 0.617，等效 ~1.62x 额度）。 |
+| [`dsh-plugin-ai-polish`](plugins/ai-polish/README.md) | AI 润色输入草稿（双端，独立安装、不属于四包同装矩阵）：输入区触发按钮发起润色，原文/结果对比面板显式采纳后才写回草稿（防覆盖）；设置页「AI 润色」分节（`settings.section`，7 项 volatile 设置：启用 / 路由与模型 / 自定义提示词 / 思考强度 / 输入与输出字符上限）；宿主半承载 Connection RPC 通道 `/ai-polish`（`list-routes` / `resolve-efforts` / `polish`），经 `ctx.llm` 走已配置模型路由。 |
 
 仓内文档地图见 [`docs/README.md`](docs/README.md)。各插件的长文档留在插件目录内：多根插件的 `docs/` 含架构、ADR、参考与排障全文；其余插件的行为说明见各自 README。OpenSpec 规范在 `openspec/specs/`，规划工件归档在 [`openspec/changes/archive/`](openspec/changes/archive/)。
 

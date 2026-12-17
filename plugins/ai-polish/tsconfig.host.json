@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.plugin.base.json",
+  "include": [
+    "src/index.ts",
+    "src/config.ts",
+    "src/contract.ts",
+    "src/host",
+    "test/config.test.ts",
+    "test/contract.test.ts",
+    "test/host-entry.test.ts",
+    "test/polish.test.ts",
+    "test/prompt.test.ts",
+    "test/rpc.test.ts",
+    "test/routes.test.ts",
+    "test/smoke.test.ts"
+  ]
+}

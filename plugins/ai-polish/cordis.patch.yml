@@ -1,0 +1,17 @@
+# dsh-plugin-ai-polish 的 bundle patch：把本插件的注册行插进 profile 名单。
+# 应用方式：作为 profile 的 bundle 层（package.json 的 `dsh.bundle.patch` 字段）叠加在
+# dsh-base 之上；`dsh plugin --profile web add <本目录>` 即可激活。
+#
+# 本包为**双端**：宿主半（exports "."）承载 Connection RPC 通道 `/ai-polish` 的
+# `list-routes` / `resolve-efforts` / `polish` 三个端点；浏览器半（exports "./client"）
+# 在输入区提供润色触发按钮、原文/结果对比面板与设置页「AI 润色」分节。
+#
+# 该行以「裸包名」（不给路径、不给 config）插入，这一形态是 REQUIRED：Web 侧的
+# client-module scan 正是从这一行读取 package.json 里的 `dsh.client` 声明，浏览器半
+# 才得以进入启动图。去掉裸包名行 = 浏览器半静默消失，宿主半照常工作。
+#
+# profile 级不带 `config:` 段：7 项配置走插件 `Config` 的 volatile 字段（设置页实时
+# 生效并持久化在 profile 补丁的 `ai-polish` 条目下），默认值见 `src/config.ts`。
+- insert:
+    - id: ai-polish
+      name: 'dsh-plugin-ai-polish'

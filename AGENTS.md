@@ -10,7 +10,7 @@ DSH（DeepSeek Harness）自定义插件仓库：pnpm workspace 单仓多包，�
 
 - `pnpm-workspace.yaml` — workspace 定义（packages: `plugins/*` + 五个显式 tooling 包）+ allowBuilds 构建白名单 + minimumReleaseAgeExclude 发布年龄豁免
 - `package.json` — workspace 根：pnpm 版本 pin（`packageManager` 字段，当前值以根清单为准）与递归脚本
-- `tsconfig.plugin.base.json` — 除 multi-root 外的六个插件共用的根编译基准（各包 tsconfig 只 `extends` 它 + `include` 差异）
+- `tsconfig.plugin.base.json` — 除 multi-root 外的七个插件共用的根编译基准（各包 tsconfig 只 `extends` 它 + `include` 差异）
 - `tooling/build-kit` — 构建期骨架（esbuild 宿主半 / 浏览器半 / CSS modules / 产物守卫）；`tooling/host-kit` — 运行期共享内核（归属 / 监听 / 触发器 / 根枚举 / 日志，零依赖、被内联进产物）；`tooling/client-kit` — client 半共享运行时函数（当前会话探测 + 会话 `updatedAt` 投影，TS 源消费、构建期内联）；`tooling/test-kit` — 测试夹具底座（ui-primitives 并集 / locale-parity）；`tooling/contracts` — 座位契约纯类型包
 - `templates/default/` — `pnpm gen:plugin` 的默认模板素材（**不是包**：清单叫 `template.json`；件套表见 `templates/default/README.md`，多模板约定见 `templates/README.md`）
 - `plugins/<name>/` — 一个插件一个目录（清单与结构见下文）
@@ -33,23 +33,24 @@ DSH（DeepSeek Harness）自定义插件仓库：pnpm workspace 单仓多包，�
 - `web-ux` — Web 界面体验（双端）：composer 状态行的模型提供商徽章 + 侧栏已归档会话的删除入口（宿主半承载 Connection RPC 通道 `/web-ux`）+ 命令结果通知卡（结果无处渲染时兜底，视图挂载即自隐）
 - `session-tool-toggle` — 会话级工具面开关（双端）：`mcp:<server>` 整组 / 单工具 / `tool:<name>` 内置工具（保护名单拒关）、`skill:<name>` 技能级开关（只对模型隐身、`/name` 调用保留）在会话内可关，`/tools` 命令面与会话头部工具区的 Web 面板共用同一状态，用户级默认档在 `$DSH_HOME/session-tool-toggle/defaults.json`、工作区级默认档在 `$DSH_HOME/session-tool-toggle/workspaces.json`（按工作区规范路径为键），新会话按并集播种、不追溯
 - `zcode-plan` — bigmodel GLM Coding Plan 的 ZCode 折扣凭证桥接（host-only）：`/zcode-plan` 五子命令（login / logout / status / route / refresh），org/project 必填；profile 层注册 `llm-pi-ai.providers['zcode-plan']` 路由，不改 `agent-default-model`
+- `ai-polish` — AI 润色输入草稿（双端，独立安装、不属于四包矩阵）：输入区触发按钮（`conversation.input.right`）+ 原文/结果对比面板（`conversation.input.dock`，采纳写回、风险/stale 确认）+ 设置页「AI 润色」分节（`settings.section`，7 项 volatile 配置）；宿主半承载 Connection RPC 通道 `/ai-polish`（`list-routes` / `resolve-efforts` / `polish`）并经 `ctx.llm` 走已配置模型路由
 
 ## 插件结构约定
 
 - 包名一律 `dsh-plugin-<目录名>`；`package.json` 以 `dsh.bundle.patch` 声明 `cordis.patch.yml`（insert 本包注册行）
 - 源码在 `src/`（TypeScript，入口 `src/index.ts`，导出 `name` / `inject` / `apply`），构建产物在 `lib/`（`main` 指向 `lib/index.js`，随仓库提交）
-- 构建：除 multi-root 外的六个插件用 `@dsh-plugins/build-kit` 的薄入口——`build.mjs` 只声明不可推导的旋钮（`hostExternals` / `cjsRequireShim` / `cssClassPrefix`），esbuild 策略在 kit 里从包事实推导；multi-root-workspace 仍走自己的 tsc + tsdown
+- 构建：除 multi-root 外的七个插件用 `@dsh-plugins/build-kit` 的薄入口——`build.mjs` 只声明不可推导的旋钮（`hostExternals` / `cjsRequireShim` / `cssClassPrefix`），esbuild 策略在 kit 里从包事实推导；multi-root-workspace 仍走自己的 tsc + tsdown
 - 编译基准统一 `tsconfig.plugin.base.json`：各包 tsconfig 只 `extends` + `include`（不重声明编译选项、不带 `composite`），`typecheck` 用 `tsc -p` 非 emit 调用（双端包 host + client 两段）；lint 唯一基准是根 `.oxlintrc.json`
-- 测试：vitest（全部包统一 `test/` 目录——multi-root 原为 `tests/`，2026-11-07 统一），三个双端插件与模板的 `vitest.config.ts` 是 3 行薄声明（`defineWebTestConfig({ root: import.meta.dirname })`，配置知识在 `tooling/test-kit/README.md`，AR8 守住唯一 import 源）；lint 用 oxlint
-- web 侧插件（multi-root-workspace、workspace-config、web-ux、session-tool-toggle）在 `dsh.client` 声明 `platform: web` 与 `inject` 列表；四包须同装（安装矩阵见 README）
+- 测试：vitest（全部包统一 `test/` 目录——multi-root 原为 `tests/`，2026-11-07 统一），四个双端插件与模板的 `vitest.config.ts` 是 3 行薄声明（`defineWebTestConfig({ root: import.meta.dirname })`，配置知识在 `tooling/test-kit/README.md`，AR8 守住唯一 import 源）；lint 用 oxlint
+- web 侧插件（multi-root-workspace、workspace-config、web-ux、session-tool-toggle）在 `dsh.client` 声明 `platform: web` 与 `inject` 列表；四包须同装（统一工作区配置四包矩阵，安装矩阵见 README）。`ai-polish` 同样声明 `platform: web` 与 `inject` 列表，是独立安装的双端插件，**不属于四包矩阵**、不贡献 `workspace-config.section` 分节
 - 新增插件用 `pnpm gen:plugin <name> --kind host-only|dual [--template <name>]` 从 `templates/default/` 生成骨架（默认 `default`，开箱通过 lint / typecheck / build / test 与 `pnpm dsh:check`），不要手工复制件套
 
 ## DSH 基线
 
 - DSH 版本常量唯一来源在 `scripts/dsh-baseline.mjs`（当前值看 `pnpm dsh:check` 首行）。
 - Node 工具链唯一声明点在根 `package.json#volta.node`（与 dsh 运行时同版本）：CI 用 `actions/setup-node` 的 `node-version-file: package.json` 从它派生（workflow 里 MUST NOT 出现 `node-version:` 字面量），`pnpm dsh:check` 第 9 项守这条单源纪律。
-- `engines.node`（根 + 七个插件同值）声明的是**支持面**而非工具链：dsh 自身的 node 下界更严，抬工具链不收紧它；`@types/node` 停在 22 线同理（类型层不放行仅新 node 才有的 API），留待抬支持下界时随升。当前值以根清单为准。
-- 全部七个插件（含 multi-root）的 `engines.dsh` 与 DSH peer 统一由基线派生软范围（`>=<基线> <<主>.<次+1>.0`），无例外。
+- `engines.node`（根 + 八个插件同值）声明的是**支持面**而非工具链：dsh 自身的 node 下界更严，抬工具链不收紧它；`@types/node` 停在 22 线同理（类型层不放行仅新 node 才有的 API），留待抬支持下界时随升。当前值以根清单为准。
+- 全部八个插件（含 multi-root）的 `engines.dsh` 与 DSH peer 统一由基线派生软范围（`>=<基线> <<主>.<次+1>.0`），无例外。
 - multi-root 运行时门（`plugins/multi-root-workspace/src/compat/dsh-version.ts` 的 `DSH_BASELINE`）直接 import 仓内单源（构建期内联），仓内 MUST NOT 存在第二个基线字面量（`pnpm dsh:check` 第 10 项守）；基线提升 = 改 `scripts/dsh-baseline.mjs` 后跑 `pnpm dsh:upgrade`，绿灯是回归证据。
 - `pnpm dsh:upgrade <version> [--probe]` 统一重指 devDeps / cordis / 全部插件的 engines 与 DSH peer 范围 / 豁免；`pnpm dsh:check` 在发布前守住这些事实，`release` 已自动调用。
 
