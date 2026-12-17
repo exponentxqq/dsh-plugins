@@ -146,12 +146,12 @@ Web 输入区 SHALL 提供润色触发按钮（`conversation.input.right` 座位
 
 ### Requirement: profile 闭环
 
-发布 `v1.8.0` tag 后，web profile SHALL 以该 tag 安装 `dsh-plugin-ai-polish`（`github:exponentxqq/dsh-plugins#v1.8.0&path:plugins/ai-polish`），并移除 `dsh-better-input`（依赖、bundle 声明与 dotfiles profile 补丁中的孤儿配置行一并清理）。移除后 profile MUST 不再出现 dsh-better-input 的不兼容警告；`pnpm.overrides` 与 `patchedDependencies` MUST 保持不变。dotfiles 侧的 profile 变更与既有未提交升级改动分开提交。
+发布 `<发布版本>` tag（`v` 前缀加根仓 `package.json#version` 单源派生）后，web profile SHALL 以该 tag 安装 `dsh-plugin-ai-polish`（`github:exponentxqq/dsh-plugins#<发布 tag>&path:plugins/ai-polish`），并移除 `dsh-better-input`（依赖、bundle 声明与 dotfiles profile 补丁中的孤儿配置行一并清理）。移除后 profile MUST 不再出现 dsh-better-input 的不兼容警告；`pnpm.overrides` 与 `patchedDependencies` MUST 保持不变。dotfiles 侧的 profile 变更与既有未提交升级改动分开提交。
 
 #### Scenario: 按新 tag 安装
 
-- **WHEN** 根仓发布 v1.8.0 并执行按 tag 安装
-- **THEN** profile 依赖含 `dsh-plugin-ai-polish` 的 `#v1.8.0` 安装 spec，`--dump-config` 退出码 0
+- **WHEN** 根仓发布 `<发布版本>` tag 并执行按 tag 安装
+- **THEN** profile 依赖含 `dsh-plugin-ai-polish` 的 `#<发布 tag>` 安装 spec，`--dump-config` 退出码 0
 
 #### Scenario: 移除 better-input
 
