@@ -23,4 +23,10 @@
 
 ## 结论
 
-**通过**。13 项实测 11 PASS + 2 PARTIAL（第 6/10 项由单测层完整覆盖、真机层有防覆盖与 stale 的行为佐证，缺口如实记录如上）；第 13 项为呈证审核发现缺陷的修复复验（R4：list 型槽位 owner 消费行标签，注册必带 label thunk）。仓级门禁七连全绿（verify:all / lint / typecheck / test / docs:check / spec:check / dsh:check 全 exit 0，含 15 测试文件 319 用例）。better-input 移除闭环归 G7。
+**通过**。13 项实测 11 PASS + 2 PARTIAL（第 6/10 项由单测层完整覆盖、真机层有防覆盖与 stale 的行为佐证，缺口如实记录如上）；第 13 项为呈证审核发现缺陷的修复复验（R4：list 型槽位 owner 消费行标签，注册必带 label thunk）。仓级门禁七连全绿（verify:all / lint / typecheck / test / docs:check / spec:check / dsh:check 全 exit 0，含 15 测试文件 319 用例）。
+
+## G7 闭环：按 tag 安装与 better-input 移除（2026-12-17）
+
+- **流程**：移除本地 link（`plugin remove dsh-plugin-ai-polish`）→ 按 tag 安装 `github:exponentxqq/dsh-plugins#v1.8.0&path:plugins/ai-polish`（lockfile tarball 指向发布提交 31fbba3）→ `plugin remove dsh-better-input` → 删除 dotfiles `cordis.patch.yml` better-input 孤儿配置块（原 L219–L236 共 18 行；R5：remove 不管理配置块，孤儿须人工清理）→ dotfiles 三文件独立提交 `99e77f1`（用户授权，R3 纪律）。
+- **断言**：三文件 `dsh-better-input` 零残留；profile package.json 六断言全过（bundles 换绑、dependencies 安装 spec 含 `#v1.8.0&path:plugins/ai-polish`、`pnpm.overrides['chrome-devtools-mcp']==='1.12.0'` 与 `patchedDependencies['dsh-pocket@2.12.0']` 保留）；`plugin list` 零 better-input；`--dump-config` exit 0；`dsh-plugin-ai-polish@0.0.0`（安装点看 spec tag，插件清单版本恒 0.0.0）。
+- **重启后验证（用户重启 web profile）**：`plugin list` 无 better-input 不兼容警告（grep 计 0）；Web 插件列表出现「dsh-plugin-ai-polish」（启用、manifest 描述完整）；设置对话框导航「AI 润色」+ 分节 7 项完整；**用户配置经 link→tag 迁移无损保留**（DeepSeek API / DeepSeek-V4.1-Flash / High；R5：add 不覆盖已有配置块）且 `listRoutes` RPC 在 DeepSeek 提供商下正确联动（模型下拉换为 DeepSeek 系）。**G7 全过。**

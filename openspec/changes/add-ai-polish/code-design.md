@@ -572,6 +572,16 @@ G4 组门禁（合并后）：`pnpm docs:check` 退出 0。
 | --- | --- | --- | --- |
 | 7.1 闭环安装 + 移除 + 断言 | `dotfiles/dsh/profiles/web/package.json`、`pnpm-lock.yaml`、`cordis.patch.yml`（由 pnpm 操作与人工删除驱动） | ① `TAG=v<version>`；先移除 G5 的本地 link 依赖（`docker exec dsh dsh plugin --profile web remove dsh-plugin-ai-polish`），再按 tag 安装（`docker exec dsh dsh plugin --profile web add "github:exponentxqq/dsh-plugins#${TAG}&path:plugins/ai-polish"`）；② 移除 better-input（`docker exec dsh dsh plugin --profile web remove dsh-better-input`）；③ 编辑 dotfiles `cordis.patch.yml` 删除 L219–L236 better-input 行（保留注释与其他行）；④ 复查 profile package.json 的 `pnpm.overrides` 与 `patchedDependencies` 仍在（缺失则恢复并 `docker exec dsh bash -lc 'cd /home/docker/.dsh/profiles/web && pnpm install'`）；⑤ 重启/刷新 profile 验证启动警告消失与 Web 插件列表。 | `grep -n 'dsh-better-input' /home/xuqinqin/develop/dotfiles/dsh/profiles/web/package.json /home/xuqinqin/develop/dotfiles/dsh/profiles/web/cordis.patch.yml /home/xuqinqin/develop/dotfiles/dsh/profiles/web/pnpm-lock.yaml` 无输出（exit 1）；`node -e` 断言 package.json：`bundles` 含 `dsh-plugin-ai-polish`、不含 `dsh-better-input`，`dependencies['dsh-plugin-ai-polish']` 含 `github:exponentxqq/dsh-plugins#v<version>&path:plugins/ai-polish`，`pnpm.overrides['chrome-devtools-mcp']==='1.12.0'` 且 `patchedDependencies['dsh-pocket@2.12.0']` 存在；`docker exec dsh dsh plugin --profile web list 2>&1 | grep -F 'dsh-better-input'` 无输出；`docker exec dsh dsh --profile web --dump-config >/dev/null; echo $?` = 0；`docker exec dsh dsh --profile web --dump-config | grep -A 2 'id: ai-polish'` 含注册行；重启后 Web 插件列表出现 ai-polish、输入区按钮与设置页可用、better-input 不兼容警告消失。 |
 
+**G6 终形态（2026-12-17 执行完毕）**：
+- G1–G5 呈证审核中用户上浮设置导航无名缺陷（R4：label 漏装配），T3.7 续话修复 + lead 独立复验（319 用例全过）+ 真机复验（重建 client bundle 强刷即生效、无需重启 profile）后重新呈证；用户授权提交（`8a2adff`，55 文件 +14604/−32；staged 清单与批次路径逐项核对，node_modules/.vite 零混入）。
+- `pnpm release 1.8.0 --dry-run` 预览（dsh:check 三组门禁全绿、ai-polish 纳入 8 包核对、仅根清单 1.7.0→1.8.0）→ 执行发布（`31fbba3 chore(release): v1.8.0`，递归重建 lib/）→ `git describe --tags --abbrev=0`＝v1.8.0、插件清单恒 0.0.0、工作区干净。
+- **D2 门槛实录**：push 前只读核对（fetch 后 origin/main 无分叉、本地领先 3 提交）再请示，用户授权 → `git push origin main --tags` 成功（bd8aabf..31fbba3 + 新 tag v1.8.0），`git ls-remote --tags origin refs/tags/v1.8.0` 命中。
+
+**G7 终形态（2026-12-17 执行完毕）**：
+- 流程：remove link → 按 tag `#v1.8.0&path:plugins/ai-polish` 安装（lockfile tarball 指向发布提交 31fbba3）→ remove better-input → 人工删 dotfiles 孤儿配置块（原 L219–L236 共 18 行；R5：remove 不管理配置块）→ 五组断言全过（三文件 `dsh-better-input` 零残留 / package.json 六断言含 overrides 与 patchedDependencies 保留 / plugin list 零残留 / dump-config exit 0 / `dsh-plugin-ai-polish@0.0.0` tag 指纹）。
+- **授权与重启实录**：dotfiles 三文件独立提交 `99e77f1`（用户授权，R3 纪律；hypr 等用户其他未提交改动未碰）；web profile 重启由用户执行。
+- 重启后验证：better-input 不兼容警告消失（`plugin list` grep 计 0）；Web 插件列表出现 dsh-plugin-ai-polish（启用、manifest 描述完整）；设置导航「AI 润色」+ 分节 7 项完整；用户配置经 link→tag 迁移无损保留（R5：add 不覆盖已有配置块；DeepSeek API / DeepSeek-V4.1-Flash / High 原样装载）且 `listRoutes` RPC 在 DeepSeek 提供商下正确联动（模型下拉换为 DeepSeek 系）。**G7 全过——变更 21/21 任务全部完成。**
+
 ---
 
 ## ⑥ 设计假设与未决项
